@@ -375,49 +375,82 @@ def _debate(rng, a, ans: str, trap, q_end: float, trap_screen=None) -> tuple:
     return voice, (S + 0.4, a["length"] - 0.1, text, size, a["accent"], CAPTION_Y)
 
 
-# --- cálculo
-_OPS = {"+": "más", "-": "menos", "×": "por"}
+# --- cálculo (jerarquia de operaciones)
+# la solucion se escribe en vertical, un paso por linea, como en la escuela: (y de cada linea, tamaño maximo, retraso)
+_MATH_ROWS = {3: ((560, 680, 800), 104, (0.0, 1.2, 3.2)),
+              4: ((540, 635, 730, 825), 82, (0.0, 1.2, 2.8, 4.2))}
+# (regla que se aplica, por que sale mal el resultado rapido)
+_MATH_RULES = {"mul": ("JERARQUÍA: PRIMERO SE MULTIPLICA", "SUMAR PRIMERO DA MAL: {}"),
+               "par": ("JERARQUÍA: PRIMERO EL PARÉNTESIS", "SIN EL PARÉNTESIS DA MAL: {}"),
+               "two": ("PRIMERO LAS DOS MULTIPLICACIONES", "SIN JERARQUÍA DA MAL: {}"),
+               "mix": ("PRIMERO ×, LUEGO + Y - EN ORDEN", "SIN JERARQUÍA DA MAL: {}")}
+_MATH_ASK = ("Resuelve la operación de la pantalla.", "Calcula la operación que estás viendo.",
+             "¿Cuánto da esta operación?", "Resuelve esta operación.")
 
 
 def _gen_math(rng, level: int):
+    """(operacion, valor, resultado erroneo, regla, pasos de la solucion, explicacion hablada)."""
+    w = T.num_es
     for _ in range(500):
         if level == 0:
             a, b, c = rng.randint(2, 20), rng.randint(2, 9), rng.randint(2, 9)
-            toks, value, wrong = [a, "+", b, "×", c], a + b * c, (a + b) * c
+            rule, text, wrong = "mul", f"{a} + {b} × {c}", (a + b) * c
+            steps = (f"{a} + {b * c}", a + b * c)
+            how = f"Primero la multiplicación: {w(b)} por {w(c)}, {w(b * c)}. Luego, {w(a)} más {w(b * c)}"
         elif level == 1:
             if rng.random() < 0.5:
                 a, b, c = rng.randint(2, 15), rng.randint(2, 15), rng.randint(2, 9)
-                toks, value, wrong = ["(", a, "+", b, ")", "×", c], (a + b) * c, a + b * c
+                rule, text, wrong = "par", f"({a} + {b}) × {c}", a + b * c
+                steps = (f"{a + b} × {c}", (a + b) * c)
+                how = f"Primero el paréntesis: {w(a)} más {w(b)}, {w(a + b)}. Luego, {w(a + b)} por {w(c)}"
             else:
                 a, b, c, d = (rng.randint(2, 9) for _ in range(4))
-                toks, value, wrong = [a, "×", b, "-", c, "×", d], a * b - c * d, ((a * b) - c) * d
+                rule, text, wrong = "two", f"{a} × {b} - {c} × {d}", (a * b - c) * d
+                steps = (f"{a * b} - {c * d}", a * b - c * d)
+                how = f"Primero las dos multiplicaciones: {w(a * b)} y {w(c * d)}. Luego se restan"
         else:
             a, b, c, d = rng.randint(5, 30), rng.randint(2, 9), rng.randint(2, 9), rng.randint(2, 12)
+            rule = "mix"
             if rng.random() < 0.5:
-                toks, value, wrong = [a, "+", b, "×", c, "-", d], a + b * c - d, (a + b) * c - d
+                text, wrong = f"{a} + {b} × {c} - {d}", (a + b) * c - d
+                x, y = b, c
+                steps = (f"{a} + {b * c} - {d}", f"{a + b * c} - {d}", a + b * c - d)
             else:
-                toks, value, wrong = [a, "-", b, "+", c, "×", d], a - b + c * d, (a - b + c) * d
+                if a <= b:                                   # sin resultados intermedios negativos
+                    continue
+                text, wrong = f"{a} - {b} + {c} × {d}", (a - b + c) * d
+                x, y = c, d
+                steps = (f"{a} - {b} + {c * d}", f"{a - b} + {c * d}", a - b + c * d)
+            how = f"Primero la multiplicación: {w(x)} por {w(y)}, {w(x * y)}. Luego, sumas y restas en orden"
+        value = steps[-1]
         if 0 < value < 1000 and wrong != value and wrong > 0:
-            text = " ".join(str(t) for t in toks).replace("( ", "(").replace(" )", ")")
-            spoken = " ".join(
-                {"(": "abre paréntesis", ")": "cierra paréntesis"}.get(t) or _OPS.get(t) or T.num_es(t) for t in toks)
-            return text, spoken, value, wrong
+            return text, value, wrong, rule, tuple(str(s) for s in steps), f"{how}: {w(value)}."
     raise RuntimeError("no se pudo generar una operacion")
 
 
 def _math(rng, ctx, a, st):
-    S, i, prog = a["S"], a["i"], a["prog"]
+    S, i, prog, end = a["S"], a["i"], a["prog"], a["length"] - 0.1
     level = 0 if prog < 0.34 else 1 if prog < 0.67 else 2
-    text, spoken, value, wrong = _gen_math(rng, level)
+    text, value, wrong, rule, steps, how = _gen_math(rng, level)
     q = f"{text} = ?"
-    first = _first(rng, i, "math", S, f"¿Cuánto es {spoken}?")
-    # la trampa del orden de operaciones es real: el debate enfrenta la cuenta de izquierda a derecha con la correcta
-    dvoice, chip = _debate(rng, a, T.num_es(value), T.num_es(wrong), _speech_end(first), str(wrong))
-    items = ((0.2, S, q, _big(q), "", 640), (S, a["length"] - 0.1, f"{text} = {value}", _big(f"{text} = {value}"), "", 640),
-             chip)
-    voice = first + dvoice
-    return dict(p=(rng.random(), rng.random()), items=items, question=f"¿Cuánto es {text}?",
-                answer=f"{text} = {value} (trampa: {wrong})", voice=tuple(voice), kind=2, q=(0.15, (640 - 960) / 1080))
+    voice = _first(rng, i, "math", S, rng.choice(_MATH_ASK))      # la operacion se lee en pantalla, no se dicta
+    if _speech_end(voice) + 0.4 <= S - 2.0:
+        voice.append((S - 2.0, copy_es.make_debate_pre(rng)))
+    ask = rng.choice(("¿Te salió igual?", "¿Lo hiciste así?"))
+    budget = int((a["length"] - S - 0.4) * 1.25 / 0.42)           # igual que en `_debate`
+    voice.append((S + 0.25, f"{how} {ask}" if len(f"{how} {ask}".split()) <= budget else how))
+
+    lines = (text, *(f"= {s}" for s in steps))
+    ys, cap, delays = _MATH_ROWS[len(lines)]
+    size = min(cap, _big(text))
+    items = [(0.2, S, q, _big(q), "", 680)]
+    items += [(S + d, end, line, size, a["accent"] if k == len(lines) - 1 else "", y)
+              for k, (line, y, d) in enumerate(zip(lines, ys, delays))]
+    why = _MATH_RULES[rule]
+    for t0, t1, chip in ((S + 0.4, S + 3.9, why[0]), (S + 3.9, end, why[1].format(wrong))):
+        items.append((t0, t1, *_fit_line(chip), a["accent"], CAPTION_Y))
+    return dict(p=(rng.random(), rng.random()), items=tuple(items), question=f"¿Cuánto es {text}?",
+                answer=f"{text} = {value} (trampa: {wrong})", voice=tuple(voice), kind=2, q=(0.20, (680 - 960) / 1080))
 
 
 # --- secuencia
@@ -588,9 +621,11 @@ def _rid_lily(rng):
 
 
 def _rid_bells(rng):
-    n, k = rng.choice((3, 4, 5, 6, 7)), rng.choice((1, 2, 3))
-    m = rng.randint(n + 2, 12)
-    return (f"Un reloj da {n} campanadas en {k * (n - 1)} segundos. ¿Cuánto tarda en dar {m}?", f"{k * (m - 1)} segundos.", f"{k * m} segundos")
+    k = rng.choice((1, 2, 3))
+    n, m = rng.choice(((3, 6), (3, 9), (3, 12), (4, 8), (4, 12), (5, 10), (6, 12)))   # un reloj no pasa de 12
+    t = k * (n - 1)                                   # la trampa: regla de tres con campanadas en vez de con pausas
+    return (f"Un reloj da {n} campanadas en {t} segundos. ¿Cuánto tarda en dar {m}?", f"{k * (m - 1)} segundos.",
+            f"{t * m // n} segundos")
 
 
 def _rid_cats(rng):
@@ -623,7 +658,7 @@ def _rid_days(rng):
 def _rid_half(rng):
     a, b = rng.choice((10, 12, 14, 15, 18, 20, 24, 30, 40)), rng.randint(5, 20)
     half = f"{a / 2 + b:g}".replace(".", ",")                  # la trampa: dividir entre dos en vez de entre medio
-    return (f"¿Cuánto es {a} dividido entre medio, más {b}?", f"{2 * a + b}.", half)
+    return (f"¿Cuánto es {a} dividido entre un medio, más {b}?", f"{2 * a + b}.", half)
 
 
 _RIDDLE_FAMILIES = (_rid_age, _rid_bat, _rid_machines, _rid_lily, _rid_bells, _rid_cats, _rid_coins, _rid_digits,

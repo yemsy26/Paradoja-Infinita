@@ -100,6 +100,12 @@ def fmt_tokens(tokens) -> str:
     return " ".join(str(t) for t in tokens).replace("( ", "(").replace(" )", ")")
 
 
+def _step_text(toks) -> str:
+    """Como se escribe un paso: un negativo detras de un signo va entre parentesis («4 × (−3)»)."""
+    out = [f"({t})" if i and not isinstance(t, str) and t < 0 and toks[i - 1] != "(" else t for i, t in enumerate(toks)]
+    return fmt_tokens(out).replace("-", "−")
+
+
 def steps(tokens) -> str:
     """Resolucion paso a paso con la prioridad correcta: «7 ÷ 7 − 7 × 7 = 1 − 7 × 7 = 1 − 49 = −48»."""
     toks = list(tokens)
@@ -118,7 +124,9 @@ def steps(tokens) -> str:
                 idx = next(i for i, t in enumerate(seg) if isinstance(t, str) and t in "+−")
             v = _apply(seg[idx], Fraction(seg[idx - 1]), Fraction(seg[idx + 1]))
             toks[lo + idx - 1:lo + idx + 2] = [int(v)]
-        out.append(fmt_tokens(toks).replace("-", "−"))
+        line = _step_text(toks)
+        if line != out[-1]:                                     # quitar un parentesis no es un paso nuevo
+            out.append(line)
     return " = ".join(out)
 
 
@@ -333,8 +341,9 @@ def roman_distractors(rng: random.Random, n: int) -> list:
 
 _CLASSIC = (
     ("¿Cuántos meses del año tienen 28 días?", "Los 12", ("Solo 1", "2", "6"), "Todos los meses tienen al menos 28 días."),
-    ("Tienes 3 manzanas y te llevas 2. ¿Cuántas tienes?", "2", ("1", "3", "5"), "Tienes las 2 que te llevaste."),
-    ("¿Cuánto es la mitad de 2 + 2?", "3", ("2", "4", "1"), "La mitad de 2 es 1, y 1 + 2 = 3."),
+    ("Hay 3 manzanas y te llevas 2. ¿Cuántas tienes?", "2", ("1", "3", "5"), "Tienes las 2 que te llevaste."),
+    ("¿Cuánto es 30 dividido entre un medio, más 10?", "70", ("25", "40", "20"),
+     "Dividir entre un medio es multiplicar por 2: 60 + 10 = 70."),
     ("Un bate y una pelota cuestan 1,10 €. El bate cuesta 1 € más que la pelota. ¿Cuánto cuesta la pelota?",
      "5 céntimos", ("10 céntimos", "15 céntimos", "1 €"), "Pelota 0,05 € + bate 1,05 € = 1,10 €."),
     ("¿Cuántas veces puedes restar 5 de 25?", "1 vez", ("5 veces", "20 veces", "Ninguna"),

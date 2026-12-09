@@ -159,16 +159,34 @@ def test_riddles_with_a_known_trap_have_a_distinct_wrong_answer():
                                             "Siempre viene, pero nunca llega. ¿Qué es?"]       # el orden (historial) no cambia
 
 
-@pytest.mark.parametrize("seed", (1, 2, 3, 4, 5, 6))
-def test_math_reveal_debates_the_real_order_of_operations_trap(seed):
+@pytest.mark.parametrize("seed", range(1, 25))
+def test_math_reveal_solves_step_by_step_and_names_the_trap(seed):
+    from paradoja.config import CAPTION_Y
+    from paradoja.feed.puzzles import evaluate
     sc, _ = _make("math", seed)
     for a in sc.acts:
         text, _eq, rest = a.answer.partition(" = ")
         value, _s, wrong = rest.partition(" (trampa: ")
         wrong = wrong.rstrip(")")
+        lines = [it[2] for it in a.items if it[0] >= a.search and it[5] != CAPTION_Y]
+        assert lines[0] == text and len(lines) >= 3 and lines[-1] == f"= {value}"
+        for line in lines:                                    # cada linea de la solucion vertical vale lo mismo
+            tokens = [int(t) if t.isdigit() else t.replace("-", "−") for t in re.findall(r"\d+|[()+×÷-]", line.lstrip("= "))]
+            assert evaluate(tokens) == int(value), line
         reveal = a.voice[-1][1]
-        assert num_es(int(value)) in reveal and num_es(int(wrong)) in reveal and "?" in reveal
+        assert reveal.startswith("Primero") and num_es(int(value)) in reveal
         assert any(it[2].endswith(wrong) and it[0] > a.search for it in a.items)         # ficha en pantalla con la trampa
+
+
+def test_math_posts_agree_in_gender_and_do_not_talk_about_sight():
+    assert copy_es.agreement("operaciones")["estos"] == "estas" and copy_es.agreement("retos")["estos"] == "estos"
+    bad = re.compile(r"\b(estos|todos|cuántos|los)( \d+)? operaciones|vista|ojos|pestañ|parpade", re.IGNORECASE)
+    for seed in range(1, 150):
+        sc, tl = _make("math", seed)
+        post = build_post(sc, tl)
+        for text in (sc.hook, post["title"], post["paste"]):
+            assert not bad.search(text), (seed, text)
+        assert "Jerarquía de operaciones" in post["pinned"]
 
 
 def test_riddle_scenes_end_with_a_debate_line_and_a_burned_chip():

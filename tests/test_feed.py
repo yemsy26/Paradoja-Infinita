@@ -35,6 +35,11 @@ def test_pemdas_example_from_the_brief():
     assert P.evaluate([6, "÷", 2, "×", 3]) == 9 and P.evaluate([6, "÷", 2, "×", 3], ltr=True) == 9   # × y ÷ van de izq. a der.
 
 
+def test_pemdas_steps_wrap_negative_numbers_without_repeating_a_step():
+    assert P.steps([5, "×", "(", 2, "−", 5, ")"]) == "5 × (2 − 5) = 5 × (−3) = −15"
+    assert P.steps([2, "−", 3, "×", 4, "+", 1]) == "2 − 3 × 4 + 1 = 2 − 12 + 1 = −10 + 1 = −9"
+
+
 @pytest.mark.parametrize("seed", range(1, 151))
 def test_pemdas_puzzles_are_valid_and_have_a_real_trap(seed):
     p = P.generate("pemdas", seed)

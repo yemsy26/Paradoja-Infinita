@@ -73,7 +73,7 @@ def test_every_hook_cta_and_debate_template_is_clean():
     pools = [copy_es.HOOKS_GENERIC, *copy_es.HOOKS_BY_CATEGORY.values(), copy_es.HOOKS_LOOP, copy_es.DEBATE_TRAP,
              copy_es.DEBATE_TRAP_SCREEN, copy_es.DEBATE_PLAIN, copy_es.DEBATE_PLAIN_SCREEN, copy_es.DEBATE_PRE,
              copy_es.TITLE_OPEN, copy_es.TITLE_CLOSE, copy_es.DESC_OPEN, copy_es.COMMENT_ASK, copy_es.COMMENT_ASK_LOOP,
-             copy_es.CLOSERS, copy_es.SEO_TAIL, copy_es.PINNED, copy_es.PINNED_LOOP, texts_es.HOOK_SHORT, texts_es.OUTRO,
+             copy_es.CLOSERS, copy_es.SEO_TAIL, copy_es.PINNED, copy_es.PINNED_LOOP, copy_es.PINNED_MATH, texts_es.HOOK_SHORT, texts_es.OUTRO,
              texts_es.LOOP_OUTRO]
     for pool in pools:
         for tpl in pool:

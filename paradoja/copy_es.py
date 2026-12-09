@@ -11,8 +11,9 @@ ni de peticiones de comentar, compartir, etiquetar, guardar o reaccionar: Meta l
 alcance. Lo unico que se pide es seguir la pagina, y solo en el cierre del video.
 """
 import random
+import re
 
-from .spin import pick, spin
+from .spin import fill, pick, spin
 
 # ============================================================================ 1. GANCHOS DE APERTURA (primeros 3-4 s)
 # Se narran con la voz Y se queman en pantalla a tamaño grande; el primer reto ya esta visible debajo.
@@ -158,22 +159,23 @@ DEBATE_PRE = ("{Piénsalo bien|Tómate tu tiempo|No mires la solución|Piensa tu
 TITLE_OPEN = ("Parece fácil", "Tiene truco", "Cuidado con la trampa", "Nivel difícil", "Reto del día", "Prueba de fuego",
               "Piénsalo dos veces", "Esto engaña a la vista", "No es tan fácil", "Mira con calma", "Un reto con truco",
               "Pon a prueba tu cerebro")
-TITLE_CLOSE = ("¿Y tú?", "¿Lo logras?", "Demuéstralo.", "Compruébalo.", "¿Te atreves?", "Respuesta al final.", "Sin trampas.",
-               "¿Cuántos aciertas?")
+TITLE_CLOSE = ("¿Y tú?", "¿Lo logras?", "Demuéstralo.", "Compruébalo.", "¿Te atreves?", "Respuesta al final.", "Sin pausar.",
+               "¿<cuantos> aciertas?")
 # Esqueletos de titulo: <open>/<open_l> (con mayuscula inicial o sin ella), <close>, <act> (infinitivo), <plural>, <n>
+# y los huecos de concordancia con <plural> (ver `agreement`).
 TITLE_FRAMES = (
     "<open>: ¿puedes <act>? <close>",
     "¿Puedes <act>? <open>. <close>",
     "<n> <plural>: <open_l>. <close>",
-    "<open> en estos <n> <plural>. <close>",
-    "<n> <plural> y {una sola oportunidad|ni una pausa|cero trampas}. <close>",
+    "<open> en <estos> <n> <plural>. <close>",
+    "<n> <plural> y {una sola oportunidad|ni una pausa|mucha atención}. <close>",
 )
 # Primera linea de la descripcion cuando no se usa la propia del tipo de reto
 DESC_OPEN = (
     "<n> <plural> para {poner a prueba|entrenar|retar a} {tu cerebro|tu mente|tu atención}. <emo>",
-    "{Hoy traigo|Nuevo video:|Hoy toca} <n> <plural>. {¿Podrás con todos?|¿Cuántos sacas?|Sin hacer pausas.} <emo>",
-    "{Un reto|Una prueba|Un desafío} {con truco|con trampa|de ingenio}: <act> en estos <n> <plural>. <emo>",
-    "{Mira con calma|Mira bien|Atento}: <n> <plural> y {una trampa en cada uno|más dificultad en cada uno|la respuesta al final}. <emo>",
+    "{Hoy traigo|Nuevo video:|Hoy toca} <n> <plural>. {¿Podrás con <todos>?|¿<cuantos> sacas?|Sin hacer pausas.} <emo>",
+    "{Un reto|Una prueba|Un desafío} {con truco|con trampa|de ingenio}: <n> <plural>. ¿Puedes <act>? <emo>",
+    "{Mira con calma|Mira bien|Atento}: <n> <plural> y {una trampa en cada <uno>|más dificultad en cada <uno>|la respuesta al final}. <emo>",
 )
 EMOJIS = ("🧠", "👀", "⚡", "🔥", "🎯", "⏱️", "🤔")
 # Cierre de la descripcion: una pregunta o una indicacion sobre el propio reto; nunca pide comentar, compartir ni etiquetar.
@@ -219,10 +221,27 @@ TAG_POOLS = {
 
 
 # ============================================================================ funciones de eleccion
+_SIGHT = re.compile(r"vista|ojos|visual|pestañ|parpade|mirar|observa|¿qué ves|¿lo ves", re.IGNORECASE)
+_FEMININE = ("ilusiones", "figuras", "pruebas", "rondas", "secuencias", "operaciones")
+
+
+def agreement(plural: str) -> dict:
+    """Huecos de concordancia para las frases sobre `plural` («5 pruebas»: todas / «5 retos»: todos)."""
+    if plural.split()[0] in _FEMININE:
+        return dict(estos="estas", cuantos="Cuántas", todos="todas", uno="una", el="la", ultimo="La última es la más difícil")
+    return dict(estos="estos", cuantos="Cuántos", todos="todos", uno="uno", el="el", ultimo="El último es el más difícil")
+
+
 def make_hook(rng: random.Random, category: str | None, n: int | str, loop: bool = False) -> str:
-    """Gancho de apertura: pool generico + el de la categoria del reto (un video mixto usa solo el generico)."""
+    """Gancho de apertura: pool generico + el de la categoria del reto (un video mixto usa solo el generico).
+    En los retos de pensar (cuentas, acertijos, secuencias) se descartan los ganchos que hablan de la vista."""
     pool = HOOKS_LOOP if loop else HOOKS_GENERIC + HOOKS_BY_CATEGORY.get(category or "", ())
-    return pick(rng, pool, n=n)
+    hook = pick(rng, pool, n=n)
+    for _ in range(20):
+        if category != "Mente" or loop or not _SIGHT.search(hook):
+            break
+        hook = pick(rng, pool, n=n)
+    return hook
 
 
 def hook_lead(hook: str) -> float:
@@ -273,15 +292,16 @@ def make_debate_pre(rng: random.Random) -> str:
 BRAND_TAG = "#ParadojaInfinita"
 
 
-def make_title(rng: random.Random, act: str, plural: str, n: int) -> str:
-    """Titulo armado con fragmentos: esqueleto + frase de apertura + cierre."""
-    op = rng.choice(TITLE_OPEN)
-    return spin(rng, rng.choice(TITLE_FRAMES), open=op, open_l=lc_first(op), close=rng.choice(TITLE_CLOSE),
-                act=act, plural=plural, n=n)
+def make_title(rng: random.Random, act: str, plural: str, n: int, mind: bool = False) -> str:
+    """Titulo armado con fragmentos: esqueleto + frase de apertura + cierre. `mind`: reto de pensar, no de mirar."""
+    g = agreement(plural)
+    op = rng.choice([t for t in TITLE_OPEN if not (mind and _SIGHT.search(t))])
+    return spin(rng, rng.choice(TITLE_FRAMES), open=op, open_l=lc_first(op), close=fill(rng.choice(TITLE_CLOSE), **g),
+                act=act, plural=plural, n=n, **g)
 
 
 def make_desc_open(rng: random.Random, act: str, plural: str, n: int) -> str:
-    return spin(rng, rng.choice(DESC_OPEN), act=act, plural=plural, n=n, emo=rng.choice(EMOJIS))
+    return spin(rng, rng.choice(DESC_OPEN), act=act, plural=plural, n=n, emo=rng.choice(EMOJIS), **agreement(plural))
 
 
 def make_ask(rng: random.Random, n: int, loop: bool = False) -> str:
@@ -315,8 +335,12 @@ PINNED = (
 PINNED_LOOP = (
     "{Este bucle no tiene principio ni final.|El final conecta con el principio sin saltos.|Es un bucle perfecto: no hay corte.}",
 )
+PINNED_MATH = (
+    "Jerarquía de operaciones: 1º paréntesis, 2º multiplicaciones y divisiones, 3º sumas y restas (de izquierda a derecha). "
+    "{Escrita en vertical se resuelve en el mismo orden.|En vertical, paso a paso, el orden es el mismo.}",
+)
 
 
-def make_pinned(rng: random.Random, n: int, loop: bool = False) -> str:
-    """Nota sugerida para fijar en los comentarios: informa, no pide nada."""
-    return pick(rng, PINNED_LOOP if loop else PINNED, n=n)
+def make_pinned(rng: random.Random, n: int, loop: bool = False, mode: str = "") -> str:
+    """Nota sugerida para fijar en los comentarios: informa, no pide nada. En las cuentas explica la regla."""
+    return pick(rng, PINNED_MATH if mode == "math" else PINNED_LOOP if loop else PINNED, n=n)

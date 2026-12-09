@@ -15,7 +15,7 @@ MODE_LABEL = {
     "anomaly": "Reto de Anomalía", "illusion": "Ilusión Óptica", "ishihara": "Test de Visión (Ishihara)",
     "magiceye": "Ojo Mágico (Autoestereograma)", "contrast": "Ilusión de Contraste", "sync": "Reto de Sincronización (Pausa)",
     "swarm": "Seguimiento de Enjambre", "count": "Reto de Conteo", "flicker": "¿Qué Cambió? (Detección de cambio)",
-    "memory": "Reto de Memoria", "stroop": "Efecto Stroop", "math": "Cálculo con Trampa", "sequence": "Secuencia Numérica",
+    "memory": "Reto de Memoria", "stroop": "Efecto Stroop", "math": "Jerarquía de Operaciones", "sequence": "Secuencia Numérica",
     "riddle": "Acertijos", "loop": "Bucle", "mix": "Video Mixto (varios retos)",
     "cups": "Vasos (¿Dónde está la bola?)", "simon": "Simón (Memoria de secuencia)", "digits": "Número Distinto",
 }
@@ -260,15 +260,15 @@ def _stroop(sc, tl):
 
 def _math(sc, tl):
     n, q = len(sc.acts), sc.acts[0].question
-    titles = (f"{q} Tiene truco",
-              f"Reto de cálculo: {n} operaciones con trampa. ¿Cuántas aciertas?",
+    titles = (f"{q} Cuidado con el orden",
+              f"{n} operaciones combinadas: ¿cuántas aciertas?",
               "El orden de las operaciones importa: ¿lo aplicas bien?",
               f"{q} Sin calculadora")
-    descs = ("Operaciones con trampa. El orden importa. 🔢\n\n"
+    descs = ("Jerarquía de operaciones: el orden cambia el resultado. 🔢\n\n"
              "¿Qué resultado te sale en la última operación, sin calculadora?",
-             f"{n} operaciones. En cada una hay un resultado «obvio» que es incorrecto. 🧠\n\n"
+             f"{n} operaciones resueltas paso a paso, como en la escuela. 🧠\n\n"
              f"¿Cuántas acertaste (0 a {n})?",
-             "Resolver las cuentas de izquierda a derecha es la trampa más habitual. 😅\n\n"
+             "Resolver de izquierda a derecha sin respetar la jerarquía da un resultado incorrecto. 😅\n\n"
              "¿Cuál fue tu respuesta a la primera?")
     return titles, descs, []
 
@@ -419,8 +419,8 @@ SEO = {
                "Entrena tu memoria con retos cortos y respuesta al final."),
     "stroop": ("Efecto Stroop: test de atención y control mental con colores.",
                "Reto de colores y palabras que confunde a tu cerebro."),
-    "math": ("Cálculo mental con trampa: ¿te fías del primer resultado?",
-             "Retos de matemáticas y orden de operaciones sin calculadora."),
+    "math": ("Jerarquía de operaciones: primero paréntesis, luego × y ÷, al final + y -.",
+             "Orden de las operaciones: paréntesis, después multiplicar y dividir, y por último sumar y restar."),
     "sequence": ("Secuencias numéricas: adivina el número que sigue con lógica.",
                  "Test de lógica y razonamiento con series de números."),
     "riddle": ("Acertijos con respuesta para entrenar tu mente.",
@@ -443,7 +443,7 @@ ACTION = {
     "contrast": ("decir qué color es más claro", "pruebas de contraste"), "sync": ("pausar en el instante exacto", "pruebas de reflejos"),
     "swarm": ("seguir el punto rojo", "rondas de seguimiento"), "count": ("contar bien las figuras", "retos de conteo"),
     "flicker": ("ver qué cambia", "retos de atención"), "memory": ("recordar dónde estaba cada figura", "retos de memoria"),
-    "stroop": ("decir el color y no la palabra", "pruebas Stroop"), "math": ("resolver estas cuentas sin calculadora", "cuentas con trampa"),
+    "stroop": ("decir el color y no la palabra", "pruebas Stroop"), "math": ("resolver estas operaciones sin calculadora", "operaciones combinadas"),
     "sequence": ("adivinar el número que sigue", "secuencias"), "riddle": ("resolver estos acertijos", "acertijos"),
     "cups": ("seguir la bola", "rondas de vasos"), "simon": ("recordar el orden de las luces", "secuencias de luces"),
     "digits": ("encontrar el número distinto", "retos de números"), "mix": ("superar estos retos", "mini-retos"),
@@ -455,9 +455,9 @@ def _generic_titles(sc) -> list:
     if sc.mode == "loop" or sc.mode not in ACTION:
         return []
     act, plural = ACTION[sc.mode]
-    n = len(sc.acts)
-    return [f"¿Puedes {act}? Hazlo con calma", f"{n} {plural}: ¿cuántos aciertas?", f"¿Puedes {act}? El último es el más difícil",
-            f"{n} {plural}, cada uno más difícil que el anterior", f"¿Eres capaz de {act}? Compruébalo en {n} pruebas",
+    n, g = len(sc.acts), copy_es.agreement(plural)
+    return [f"¿Puedes {act}? Hazlo con calma", f"{n} {plural}: ¿{g['cuantos'].lower()} aciertas?", f"¿Puedes {act}? {g['ultimo']}",
+            f"{n} {plural}, cada {g['uno']} más difícil que {g['el']} anterior", f"¿Eres capaz de {act}? Compruébalo en {n} pruebas",
             f"{n} {plural} para poner a prueba tu cerebro"]
 
 
@@ -477,7 +477,7 @@ def _compose(sc: Scene, tl: Timeline, rng: random.Random, avoid) -> dict:
     act, plural = ACTION.get(sc.mode, ("", ""))
     own_title = loop or sc.mode == "riddle" or rng.random() < 0.5        # el acertijo siempre lleva el primer acertijo
     title = pick.title(list(titles) + ([] if sc.mode == "riddle" else _generic_titles(sc))) if own_title \
-        else copy_es.make_title(rng, act, plural, n)
+        else copy_es.make_title(rng, act, plural, n, mind=sc.mode in TYPES and TYPES[sc.mode].category == "Mente")
     head, _, rest = pick.choice(descs).partition("\n\n")
     if not loop and sc.mode != "riddle" and rng.random() < 0.5:
         head = copy_es.make_desc_open(rng, act, plural, n)
@@ -489,7 +489,7 @@ def _compose(sc: Scene, tl: Timeline, rng: random.Random, avoid) -> dict:
     desc = head + "\n" + seo + (("\n\n" + rest) if rest else "")
     footer = copy_es.make_closer(rng)
     tags = copy_es.make_tags(rng, sc.mode, [a.type for a in sc.acts])
-    pinned = copy_es.make_pinned(rng, n, loop)
+    pinned = copy_es.make_pinned(rng, n, loop, mode=sc.mode)
     paste = f"{title}\n\n{desc}\n\n{footer}\n\n{' '.join(tags)}"      # exactamente lo que se pega en la publicacion
     return dict(title=title, desc=desc, footer=footer, tags=tags, pinned=pinned, paste=paste, extra=extra)
 

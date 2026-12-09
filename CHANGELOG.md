@@ -3,6 +3,25 @@
 Todos los cambios relevantes se documentan aquí. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [1.10.0] - 2026-12-09
+
+Revisión de los retos: las cuentas explican la jerarquía de operaciones y se corrigen enunciados mal planteados.
+
+### Cambiado
+- **Cálculo**: la solución se escribe en vertical, un paso por línea, con una ficha que nombra la regla aplicada y otra con el
+  resultado erróneo. La voz ya no dicta la operación: la explica al revelar («Primero la multiplicación...»). El reto dura
+  14,5 s con 7 s de revelación.
+- Títulos, descripciones y comentario fijado de las cuentas hablan de la jerarquía de operaciones en lugar de «trampa».
+- En los retos de pensar se descartan los ganchos y títulos que hablan de la vista.
+
+### Corregido
+- Concordancia de género en títulos y descripciones («5 operaciones... todas», «5 retos... todos»).
+- Acertijos ambiguos o inexactos: manzanas, narval, pulpo, meses de 30 días, gallina y media, «dividido entre un medio»,
+  serie «2 y 3 dan 10» y «el día después del lunes». En las imágenes se sustituye «la mitad de 2 + 2» por una pregunta
+  sin doble lectura.
+- Campanadas: solo cifras posibles en un reloj y una respuesta trampa verosímil (regla de tres).
+- Imágenes de operaciones: los negativos van entre paréntesis y no se repiten pasos en la explicación.
+
 ## [1.9.0] - 2026-11-24
 
 Herramienta de diagnóstico de vistas (solo lectura).

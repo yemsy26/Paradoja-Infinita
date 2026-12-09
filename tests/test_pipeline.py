@@ -438,9 +438,10 @@ def test_generated_riddles_have_the_right_answers():
         tot, diff = map(int, re.findall(r"\d+", q))
         son = (tot - diff) // 2
         assert (tot - diff) % 2 == 0 and son >= 3 and a.lower().startswith(num_es(son))
-        q, a, _t = _RIDDLE_FAMILIES[4](rng)                                    # campanadas
+        q, a, trap = _RIDDLE_FAMILIES[4](rng)                                  # campanadas
         n, t, m = map(int, re.findall(r"\d+", q))
         assert int(a.split()[0]) == t * (m - 1) // (n - 1) and t % (n - 1) == 0
+        assert m <= 12 and t * m % n == 0 and int(trap.split()[0]) == t * m // n   # la trampa es la regla de tres
         q, a, _t = _RIDDLE_FAMILIES[7](rng)                                    # numero de dos cifras
         s_, d_ = map(int, re.findall(r"\d+", q))
         num = int(a.rstrip("."))

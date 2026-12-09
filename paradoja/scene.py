@@ -39,7 +39,7 @@ TYPES = {t.name: t for t in (
     TypeInfo("flicker", 9, "¿QUÉ CAMBIA?", 11.0, True, "Atención", "Qué cambió", "Detecta lo que cambia entre dos imágenes"),
     TypeInfo("memory", 9, "MEMORIA", 12.0, False, "Memoria", "Memoria", "Memoriza las figuras y encuentra el cambio"),
     TypeInfo("stroop", 10, "COLORES", 9.5, False, "Mente", "Efecto Stroop", "Di el color de la tinta, no la palabra", 3.5),
-    TypeInfo("math", 10, "CÁLCULO", 12.5, True, "Mente", "Cálculo", "Operaciones con trampa de orden", 5.0),
+    TypeInfo("math", 10, "CÁLCULO", 14.5, True, "Mente", "Cálculo", "Jerarquía de operaciones, resuelta paso a paso", 7.0),
     TypeInfo("sequence", 10, "SECUENCIA", 11.0, True, "Mente", "Secuencia", "¿Qué número sigue?", 3.5),
     TypeInfo("riddle", 10, "ACERTIJO", 14.0, False, "Mente", "Acertijo", "Acertijos y preguntas trampa", 5.0),
     TypeInfo("cups", 11, "VASOS", 12.0, False, "Atención", "Vasos", "¿En qué vaso quedó la bola?"),
