@@ -302,7 +302,8 @@ sola correcta.
 **Fuentes.** Copia a la carpeta `fonts/` los `.ttf` que prefieras (Montserrat, Poppins, Comic Neue, Anton...; ver
 `fonts/LEEME.txt`) y elige el estilo con `--estilo montserrat|poppins|comic|impacto` o `--fuente ruta.ttf` (en el menú,
 opción 6). Sin ellas usa Arial Black / Segoe UI Black / Impact del sistema. Solo se aceptan fuentes con los signos
-× ÷ − ¿ ¡ ñ y las tildes.
+× ÷ − ¿ ¡ ñ y las tildes. Los videos comparten el estilo de color de las imágenes y usan
+`fonts/Montserrat-Black.ttf` si está (Arial Black si no).
 
 > El copy plantea el reto y cierra con una pregunta sobre el propio reto; no pide comentar, compartir, etiquetar ni
 > seguir, no promete premios ni afirma nada sobre lo que hace «la mayoría». Meta trata «comenta SÍ/NO», «etiqueta a 3

@@ -1,6 +1,7 @@
 """Linea de tiempo: uniforms del shader por instante + eventos de sonido."""
 from bisect import bisect_right
 
+from . import style
 from .config import VideoSpec
 from .scene import LOOP_SCENE_ID, TYPES, Scene, swarm_clock
 
@@ -38,7 +39,8 @@ class Timeline:
 
     def uniforms(self, t: float) -> dict:
         if self.is_loop:
-            return {"u_time": t, "u_mix": 1.0, "u_pop": 1.0, "u_scene": LOOP_SCENE_ID}
+            return {"u_time": t, "u_mix": 1.0, "u_pop": 1.0, "u_scene": LOOP_SCENE_ID,
+                    "u_frame": style.LOOP_FRAME}
 
         idx = self.act_index(t)
         act = self.acts[idx]
@@ -61,6 +63,7 @@ class Timeline:
         u = {
             "_act": idx, "_type": act.type,
             "u_scene": ty.scene_id,
+            "u_frame": style.frame_for(ty.scene_id),
             "u_grid": (float(cols), float(rows)), "u_cell": float(cell), "u_hex": int(hexa),
             "u_sym": act.sym, "u_actshape": act.shape,
             "u_tau": tau, "u_hl": hl,

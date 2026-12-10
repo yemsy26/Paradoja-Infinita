@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import copy_es
+from . import copy_es, style
 from .spin import fill
 from .config import ANSWER_TOP, BOTTOM_SAFE, LAYOUTS, SAFE_Y, SUB_BAND, SWARM_MAX, VideoSpec
 
@@ -248,7 +248,9 @@ def build_scene(seed: int, mode: str, spec: VideoSpec) -> Scene:
 def shader_static(sc: Scene) -> dict:
     """Uniforms constantes durante todo el video (los que dependen del acto los entrega Timeline)."""
     p = sc.palette
+    c1, c2 = style.colors(sc.seed)
     return {
+        "u_c1": c1, "u_c2": c2,
         "u_shape": sc.shape, "u_motion": sc.motion, "u_speed": sc.speed, "u_bgstyle": sc.bgstyle, "u_spin": sc.spin,
         "u_hook": sc.hook_kind, "u_hooksides": sc.hook_sides, "u_rnd": sc.rnd,
         "u_loopkind": sc.loop_kind, "u_lint": tuple(float(x) for x in sc.loop_ints), "u_loopP": sc.loop_period,

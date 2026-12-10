@@ -11,7 +11,7 @@ SUB_BAND = (890, 1030)  # franja vertical (px) que tapan los subtitulos: el obje
 # para Facebook, comprobar en el movil). Texto de pantalla por debajo de TOP_SAFE; las respuestas, entre ambos limites.
 TOP_SAFE = 270
 BOTTOM_SAFE = 1248
-HUD_Y = 306             # fila de etiqueta del reto (izquierda) y cuenta atras (derecha)
+HUD_Y = 336             # fila de etiqueta del reto (izquierda) y cuenta atras (derecha)
 CAPTION_Y = 430         # pregunta fija / gancho del primer segundo
 # Las respuestas no pueden quedar bajo la pregunta fija ni bajo la zona de la app: ANSWER_TOP es el borde superior
 # del area de respuestas (px). SAFE_Y / COUNT_TOP_Y: lo mismo en coordenadas del shader (px = 960 + y * 1080).

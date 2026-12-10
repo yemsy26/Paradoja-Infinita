@@ -21,6 +21,7 @@ from paradoja.metadata import MODE_LABEL, video_slug, write_metadata
 from paradoja.renderer import GpuRenderer
 from paradoja.scene import MODES, TYPES, build_scene
 from paradoja.script_es import build_script
+from paradoja.style import install_font
 from paradoja.subtitles import build_ass
 from paradoja.timeline import Timeline
 from paradoja.tts import synthesize_all
@@ -61,7 +62,7 @@ def generate(mode: str, seed: int, args) -> int:
 
     print("[2/4] Audio procedural + subtitulos...")
     bed = build_bed(work / "bed.wav", spec.duration, tl.sfx(), seed, loop=tl.is_loop)
-    build_ass(work / "subs.ass", clips, tl, spec)
+    build_ass(work / "subs.ass", clips, tl, spec, font=install_font(work))
 
     print("[3/4] Render GPU + codificacion...")
     codec = pick_codec(args.codec)

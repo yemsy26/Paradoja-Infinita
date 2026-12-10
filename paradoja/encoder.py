@@ -35,7 +35,8 @@ class FfmpegEncoder:
     def __init__(self, spec: VideoSpec, codec: str, clips: list, bed: Path, ass_name: str,
                  out: Path, workdir: Path):
         n = len(clips)
-        fc = [f"[0:v]ass={ass_name}[v]"]
+        fonts = ":fontsdir=fonts" if (workdir / "fonts").is_dir() else ""   # ver style.install_font
+        fc = [f"[0:v]ass={ass_name}{fonts}[v]"]
         labels = ""
         for i, c in enumerate(clips, start=1):
             ms = round(c.start * 1000)

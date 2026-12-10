@@ -24,11 +24,16 @@ uniform vec2  u_me;                                // ojo magico: periodo (px), 
 uniform float u_dot;                               // ojo magico: tamaño del punto (px)
 uniform vec4  u_pa[40], u_pb[40];                  // enjambre (40 = SWARM_MAX)
 uniform sampler2D u_phi, u_dep;                    // ojo magico: fase acumulada y mapa de profundidad
+uniform vec3  u_c1, u_c2;                          // degradado vivo elegido por la semilla (ver style.py)
+uniform vec3  u_frame;                             // px: fin de la franja de arriba, inicio de la de abajo, inicio de
+                                                   // la ficha de pregunta (x = 0: sin franjas; z = 0: sin ficha)
 out vec4 fragColor;
 
 const float TAU = 6.2831853;
 const float PI  = 3.14159265;
 const vec2  ICENTER = vec2(0.0, -0.296);   // centro de las ilusiones (px.y=640), por encima de los subtitulos
+const vec3  YELLOW = vec3(1.0, 0.839, 0.039);
+const vec3  NAVY = vec3(0.078, 0.063, 0.173);
 
 // ------------------------------------------------------------------ utilidades
 vec3 hsv2rgb(vec3 c) {
@@ -104,7 +109,46 @@ vec3 background(vec2 px) {
     return mix(u_bg1, u_bg2, v * 0.85);
 }
 
-// ------------------------------------------------------------------ GANCHO (3 variantes)
+// ------------------------------------------------------------------ estilo de color (el de las imagenes del feed)
+float sdBox(vec2 p, vec2 h, float r) {
+    vec2 d = abs(p) - h + r;
+    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r;
+}
+float cover(float d) { return 1.0 - smoothstep(-1.0, 1.0, d); }      // d en px
+
+// Degradado vivo con rayos que giran un sector por periodo de bucle (asi el modo bucle sigue sin saltos).
+vec3 vivid(vec2 px) {
+    vec3 col = mix(u_c1, u_c2, clamp(dot(px / u_res.x, vec2(0.42, 0.91)) / 2.04, 0.0, 1.0));
+    vec2 v = px - vec2(0.5 * u_res.x, 820.0);
+    float a = atan(v.y, v.x) - TAU / 10.0 * u_time / max(u_loopP, 1.0);
+    col = mix(col, vec3(1.0), 0.09 * edge(sin(a * 10.0)));
+    return col * (1.0 - 0.22 * smoothstep(0.55, 1.15, length(v) / u_res.x));
+}
+
+// Franjas de color (retos visuales), ficha de marca arriba y ficha de pregunta abajo. El texto lo pone ASS.
+vec3 chrome(vec3 col, vec2 px) {
+    vec3 viv = vivid(px);                                // fuera del if: edge() usa derivadas
+    if (u_frame.x > 0.0) {
+        col = mix(col, viv, max(cover(px.y - u_frame.x), cover(u_frame.y - px.y)));
+        col = mix(col, YELLOW, cover(min(abs(px.y - u_frame.x), abs(px.y - u_frame.y)) - 5.0));
+    }
+    vec2 b = px - vec2(0.5 * u_res.x, 205.0);
+    col *= 1.0 - 0.30 * (1.0 - smoothstep(-4.0, 12.0, sdBox(b - vec2(4.0, 8.0), vec2(235.0, 36.0), 36.0)));
+    col = mix(col, NAVY, 0.92 * cover(sdBox(b, vec2(235.0, 36.0), 36.0)));
+    if (u_frame.z > 0.0) {
+        vec2 q = px - vec2(0.5 * u_res.x, u_frame.z + 85.0);
+        float d = sdBox(q, vec2(500.0, 85.0), 44.0);
+        col *= 1.0 - 0.35 * (1.0 - smoothstep(-6.0, 18.0, sdBox(q - vec2(0.0, 10.0), vec2(500.0, 85.0), 44.0)));
+        col = mix(col, NAVY, 0.96 * cover(d));
+        col = mix(col, YELLOW, cover(abs(d + 3.0) - 3.0));
+        vec2 a = vec2(abs(q.x) - 428.0, q.y - 6.0 * sin(u_time * 5.0));              // dos flechas hacia abajo
+        float head = max(-a.y, dot(vec2(abs(a.x), a.y) - vec2(0.0, 37.0), vec2(0.766, 0.642)));
+        col = mix(col, YELLOW, cover(min(sdBox(a - vec2(0.0, -18.0), vec2(12.0, 19.0), 2.0), head)));
+    }
+    return col;
+}
+
+// ------------------------------------------------------------------ CIERRE: rayos de color + figura de la semilla tenue
 vec3 hookScene(vec2 px) {
     vec2 p = (px - 0.5 * u_res) / (0.5 * u_res.y);
     float T = u_time * u_speed;
@@ -130,22 +174,20 @@ vec3 hookScene(vec2 px) {
         float v = sin(q.x * 9.0 + T) + sin(q.y * 11.0 - T * 1.2) + sin(length(q) * 14.0 - T * 2.0);
         c = edge(sin(v * 2.0));
     }
-    vec3 col = mix(u_tunb, u_tuna, c);
-    col += u_tuna * exp(-r * 4.5) * 0.55;
-    col *= 1.0 - 0.45 * smoothstep(0.7, 1.7, r);
-    col *= 0.92 + 0.08 * sin(T * 3.0);
-    return col;
+    vec3 col = mix(vivid(px), vec3(1.0), 0.07 * c);
+    return col + vec3(1.0, 0.9, 0.5) * 0.10 * exp(-r * 3.0) * (0.85 + 0.15 * sin(T * 3.0));
 }
 
-// ------------------------------------------------------------------ barra de tiempo
+// ------------------------------------------------------------------ barra de tiempo (y marco: la llaman todos los retos)
 vec3 timerBar(vec3 col, vec2 px) {
+    col = chrome(col, px);
     vec2 bc = vec2(0.5 * u_res.x, 280.0);
     vec2 dq = abs(px - bc) - vec2(450.0, 10.0) + 10.0;
     float sd = length(max(dq, 0.0)) + min(max(dq.x, dq.y), 0.0) - 10.0;
     float track = 1.0 - smoothstep(-1.0, 1.0, sd);
     float fx = (px.x - (bc.x - 450.0)) / 900.0;
     col = mix(col, vec3(0.0), track * 0.45 * u_pop);
-    return mix(col, mix(vec3(1.0, 0.25, 0.15), u_accent, u_progress), track * step(fx, u_progress) * u_pop);
+    return mix(col, mix(vec3(1.0, 0.25, 0.15), YELLOW, u_progress), track * step(fx, u_progress) * u_pop);
 }
 
 // ------------------------------------------------------------------ MODO 1: anomalia
@@ -466,7 +508,7 @@ vec3 loopScene(vec2 px) {
         col += u_tuna * exp(-r * 5.0) * 0.4;
     }
     col *= 1.0 - 0.4 * smoothstep(0.8, 1.9, r);
-    return col;
+    return chrome(col, px);
 }
 
 // ------------------------------------------------------------------ MODO 4: sincronizacion (pause game)
@@ -640,7 +682,7 @@ vec3 magicScene(vec2 px) {
     vec3 col = mix(u_tunb, u_tuna, step(0.5, n)) * (0.9 + 0.2 * hash21(vec2(cx, cy) + 3.3));
     col = mix(u_bg1, col, u_pop);
     // puntos guia (para vision paralela): separados exactamente por un periodo
-    float g = min(length(px - vec2(0.5 * u_res.x - 0.5 * u_me.x, 350.0)), length(px - vec2(0.5 * u_res.x + 0.5 * u_me.x, 350.0)));
+    float g = min(length(px - vec2(0.5 * u_res.x - 0.5 * u_me.x, 376.0)), length(px - vec2(0.5 * u_res.x + 0.5 * u_me.x, 376.0)));
     col = mix(col, u_accent, (1.0 - smoothstep(10.0, 12.0, g)) * u_pop);
     col = mix(col, u_accent, 0.35 * smoothstep(0.02, 0.12, dep) * u_reveal);
     col = mix(col, u_accent, clamp(fwidth(dep) * 6.0, 0.0, 1.0) * u_reveal);
@@ -679,7 +721,7 @@ vec3 contrastScene(vec2 px) {
     vec3 col = hsv2rgb(vec3(u_hue, sat, clamp(Lbg, 0.02, 1.0)));
     float ring = 0.0;
     if (!two) {
-        float sd = shapeSD(p - ICENTER, 0.27 / 0.36);
+        float sd = shapeSD(p - ICENTER, 0.255 / 0.36);
         col = mix(col, hsv2rgb(vec3(u_hue, sat, Lb1)), 1.0 - smoothstep(-0.002, 0.002, sd));
         ring = exp(-pow(sd / 0.003, 2.0));
     } else {
@@ -741,20 +783,37 @@ float opSD(vec2 q, int k) {
     if (k == 1) return sdSeg(q, vec2(-0.17, 0.0), vec2(0.17, 0.0)) - 0.045;
     return min(sdSeg(q, vec2(-0.12, -0.12), vec2(0.12, 0.12)), sdSeg(q, vec2(-0.12, 0.12), vec2(0.12, -0.12))) - 0.045;
 }
+// Carita pensativa de las imagenes del feed, dibujada con formas. c = centro (px), R = radio (px), a = opacidad.
+vec3 thinkFace(vec3 col, vec2 px, vec2 c, float R, float a) {
+    vec2 q = (px - c) / R;
+    float aa = 1.5 / R, d = length(q) - 1.0;
+#define FILL(sd, rgb) f = mix(f, rgb, 1.0 - smoothstep(-aa, aa, sd))
+    const vec3 BROWN = vec3(0.478, 0.275, 0.0), DARK = vec3(0.157, 0.078, 0.039);
+    vec3 f = col * (1.0 - 0.35 * (1.0 - smoothstep(-aa, 6.0 * aa, length(q - vec2(0.05, 0.12)) - 1.0)));
+    FILL(d, vec3(1.0, 0.804, 0.157));
+    FILL(abs(d + 0.035) - 0.035, BROWN);
+    FILL((length((q - vec2(-0.27, -0.65)) / vec2(0.25, 0.14)) - 1.0) * 0.14, vec3(1.0, 0.925, 0.47));
+    for (int i = 0; i < 2; i++) {
+        float sx = (i == 0) ? -1.0 : 1.0;
+        vec2 e = q - vec2(sx * 0.36, -0.06);
+        float de = (length(e / vec2(0.17, 0.21)) - 1.0) * 0.17;
+        FILL(de, vec3(1.0));
+        FILL(abs(de) - 0.025, BROWN);
+        FILL(length(e - vec2(sx * 0.04, -0.09)) - 0.07, DARK);
+    }
+    FILL(sdSeg(q, vec2(-0.56, -0.36), vec2(-0.18, -0.40)) - 0.045, BROWN);      // ceja baja
+    FILL(sdSeg(q, vec2(0.16, -0.58), vec2(0.56, -0.42)) - 0.045, BROWN);        // ceja levantada
+    FILL(sdSeg(q, vec2(-0.30, 0.46), vec2(0.30, 0.36)) - 0.055, BROWN);         // boca torcida
+#undef FILL
+    return mix(col, f, a);
+}
+
 vec3 textScene(vec2 px) {
     vec2 p = (px - 0.5 * u_res) / u_res.x;
-    vec3 col = background(px);
+    vec3 col = vivid(px);
     float T = u_time * u_speed;
     vec2 cc = vec2(0.0, u_q.y);
-    // resplandor central que respira
-    col += u_accent * 0.10 * exp(-length((p - cc) * vec2(1.0, 0.8)) * 2.6) * (0.8 + 0.2 * sin(T * 1.3)) * u_pop;
-    // poligonos concentricos girando (como antes, mas tenues)
-    for (int i = 0; i < 3; i++) {
-        float fi = float(i);
-        float d = abs(shapeSD(rot(p - cc, T * (0.15 + 0.08 * fi) * ((i % 2 == 0) ? 1.0 : -1.0)), (0.30 + 0.17 * fi) / 0.36)) - 0.0015;
-        col = mix(col, u_accent, (1.0 - smoothstep(0.0, 0.004, d)) * 0.14 * u_pop);
-    }
-    // simbolos del reto que suben flotando por detras de la tarjeta
+    // simbolos blancos del reto que suben flotando por detras de la tarjeta
     for (int i = 0; i < 18; i++) {
         float fi = float(i);
         float h1 = hash21(vec2(fi, 1.7)), h2 = hash21(vec2(fi, 9.1)), h3 = hash21(vec2(fi, 4.3));
@@ -762,30 +821,27 @@ vec3 textScene(vec2 px) {
         float y = 0.95 - fract(h1 + T * (0.03 + 0.05 * h2)) * 1.9;
         vec2 q = rot((p - vec2((h2 - 0.5) * 1.0 + 0.03 * sin(T * 0.8 + fi), y)) / sz, (h1 - 0.5) * 0.9 + T * (h3 - 0.5) * 0.4);
         float d;
-        vec3 c = mix(u_accent, u_tuna, 0.35 * h1);
+        vec3 c = vec3(1.0);
         if (u_kind == 0)      d = qmarkSD(q * 1.6) / 1.6;
-        else if (u_kind == 1) { d = length(q) - 0.30; c = hsv2rgb(vec3(h1, 0.75, 1.0)); }
+        else if (u_kind == 1) { d = length(q) - 0.30; c = hsv2rgb(vec3(h1, 0.6, 1.0)); }
         else if (u_kind == 2) d = opSD(q * 1.6, int(h3 * 2.99)) / 1.6;
         else                  d = numSD(q * 1.3, int(h2 * 9.99)) / 1.3;
         d *= sz;
-        float a = (0.10 + 0.13 * h3) * u_pop;
-        col += c * 0.05 * exp(-max(d, 0.0) * 45.0) * a * 4.0;
-        col = mix(col, c, (1.0 - smoothstep(-0.002, 0.002, d)) * a);
+        col = mix(col, c, (1.0 - smoothstep(-0.002, 0.002, d)) * (0.12 + 0.12 * h3));
     }
-    // tarjeta de lectura
+    // tarjeta de lectura: azul marino con borde amarillo
     float grow = 0.94 + 0.06 * u_pop;
     vec2 hs = vec2(0.47, u_q.x) * grow;
-    vec2 dd = abs(p - cc) - hs + 0.045;
-    float dc = length(max(dd, 0.0)) + min(max(dd.x, dd.y), 0.0) - 0.045;
-    float inside = 1.0 - smoothstep(-0.003, 0.003, dc);
-    col = mix(col, col * 0.30 + u_bg1 * 0.45, inside * 0.82 * u_pop);
-    vec3 bcol = mix(u_accent, vec3(1.0), 0.45 * u_reveal);
-    col += bcol * exp(-pow(dc / 0.0045, 2.0)) * (0.60 + 0.25 * sin(T * 2.0) + 0.5 * u_reveal) * u_pop;
-    col += u_accent * 0.16 * exp(-max(dc, 0.0) * 28.0) * u_pop;
+    float dc = sdBox(p - cc, hs, 0.045);
+    col *= 1.0 - 0.40 * (1.0 - smoothstep(-0.01, 0.03, sdBox(p - cc - vec2(0.0, 0.018), hs, 0.045))) * u_pop;
+    col = mix(col, NAVY, (1.0 - smoothstep(-0.001, 0.001, dc)) * 0.96 * u_pop);
+    vec3 bcol = mix(YELLOW, vec3(1.0), (0.35 + 0.25 * sin(T * 6.0)) * u_reveal);
+    col = mix(col, bcol, (1.0 - smoothstep(-0.001, 0.001, abs(dc + 0.004) - 0.004)) * u_pop);
     // al revelar: ondas que salen de la tarjeta
     float rp = fract(u_revt * 0.9);
-    col += u_accent * exp(-pow((dc - rp * 0.30) / 0.012, 2.0)) * (1.0 - rp) * u_reveal * 0.8;
-    col *= 1.0 - 0.30 * smoothstep(0.35, 1.0, length(p * vec2(1.0, 0.62)));       // viñeta
+    col += YELLOW * exp(-pow((dc - rp * 0.30) / 0.012, 2.0)) * (1.0 - rp) * u_reveal * 0.6 * step(0.0, dc);
+    vec2 fc = vec2(0.5 * u_res.x, 0.5 * u_res.y + (u_q.y - u_q.x) * u_res.x + 92.0 + 5.0 * sin(u_time * 2.2));
+    col = thinkFace(col, px, fc, 70.0, u_pop * (1.0 - u_reveal));
     return timerBar(col, px);
 }
 

@@ -9,6 +9,8 @@ Recomendadas (gratuitas, licencia OFL, https://fonts.google.com):
   - Comic Neue  (ComicNeue-Bold.ttf)                                -> estilo "comic"
   - Anton       (Anton-Regular.ttf)                                 -> estilo "impacto"
 
+Los videos (main.py) usan Montserrat-Black.ttf si esta en esta carpeta; si no, Arial Black.
+
 Sin ninguna de ellas se usan Arial Black / Segoe UI Black / Impact de Windows (o DejaVu en Linux).
 Solo se aceptan fuentes que tengan los signos x ÷ − ¿ ¡ ñ y las tildes.
 

@@ -11,6 +11,7 @@ from . import copy_es
 from . import texts_es as T
 from .config import CAPTION_Y, COUNT_TOP_Y, MEMORY_LAYOUTS, SAFE_Y, SWARM_MAX, VideoSpec
 from .scene import (ILLUSIONS, SHAPES, TYPES, Act, Palette, _swarm_act, _swarm_positions, blocked_rows, swarm_clock)
+from .style import TEXT_CARD, YELLOW
 
 RIDDLES_PATH = Path(__file__).resolve().parent.parent / "content" / "acertijos.json"
 FULL_REVEAL_LAST = ("Ese era. ¿Cuántos acertaste?", "Ese era. ¿Los acertaste todos?")
@@ -92,6 +93,11 @@ def _big(text: str) -> int:
     """Tamaño de fuente (px) para que `text` quepa en ~980 px de ancho."""
     longest = max(len(line) for line in text.split("\\N"))
     return int(min(170, 980 / (0.56 * max(longest, 1))))
+
+
+def _card_big(text: str, max_size: int = 170) -> int:
+    """Tamaño para una sola linea dentro de la tarjeta de las cuentas (digitos y signos, ~900 px)."""
+    return int(min(max_size, 900 / (0.42 * max(len(text), 1))))
 
 
 def _fit_line(t: str) -> tuple:
@@ -346,13 +352,14 @@ def _stroop(rng, ctx, a, st):
         last = ink[0]
         inks.append(ink[0])
         t0 = 0.8 + j * step
-        items.append((t0, t0 + step * 0.94, word[0].upper(), 170, ink[1], 640))
+        items.append((t0, t0 + step * 0.94, word[0].upper(), 170, ink[1], 820))
     answer = ", ".join(inks)
-    items.append((S, a["length"] - 0.1, "TINTAS\\N" + "  ".join(c.upper() for c in inks), 70, "", 640))
+    rows = ["  ".join(c.upper() for c in inks[k:k + 2]) for k in range(0, len(inks), 2)]
+    items.append((S, a["length"] - 0.1, "\\N".join(["TINTAS", *rows]), 80, "", 820))
     instr = "Di el color de la tinta, no lo que dice."
     voice = _first(rng, i, "stroop", S, instr) + [(S + 0.25, answer.capitalize() + ".")]
     return dict(p=(rng.random(), rng.random()), items=tuple(items), question=instr, answer=answer, voice=tuple(voice),
-                kind=1, q=(0.16, (640 - 960) / 1080))
+                kind=1, q=TEXT_CARD)
 
 
 # --- debate (acertijos y cálculo)
@@ -377,8 +384,8 @@ def _debate(rng, a, ans: str, trap, q_end: float, trap_screen=None) -> tuple:
 
 # --- cálculo (jerarquia de operaciones)
 # la solucion se escribe en vertical, un paso por linea, como en la escuela: (y de cada linea, tamaño maximo, retraso)
-_MATH_ROWS = {3: ((560, 680, 800), 104, (0.0, 1.2, 3.2)),
-              4: ((540, 635, 730, 825), 82, (0.0, 1.2, 2.8, 4.2))}
+_MATH_ROWS = {3: ((660, 820, 980), 124, (0.0, 1.2, 3.2)),
+              4: ((615, 755, 895, 1035), 108, (0.0, 1.2, 2.8, 4.2))}
 # (regla que se aplica, por que sale mal el resultado rapido)
 _MATH_RULES = {"mul": ("JERARQUÍA: PRIMERO SE MULTIPLICA", "SUMAR PRIMERO DA MAL: {}"),
                "par": ("JERARQUÍA: PRIMERO EL PARÉNTESIS", "SIN EL PARÉNTESIS DA MAL: {}"),
@@ -443,14 +450,14 @@ def _math(rng, ctx, a, st):
     lines = (text, *(f"= {s}" for s in steps))
     ys, cap, delays = _MATH_ROWS[len(lines)]
     size = min(cap, _big(text))
-    items = [(0.2, S, q, _big(q), "", 680)]
+    items = [(0.2, S, q, _card_big(q), "", 870)]
     items += [(S + d, end, line, size, a["accent"] if k == len(lines) - 1 else "", y)
               for k, (line, y, d) in enumerate(zip(lines, ys, delays))]
     why = _MATH_RULES[rule]
     for t0, t1, chip in ((S + 0.4, S + 3.9, why[0]), (S + 3.9, end, why[1].format(wrong))):
         items.append((t0, t1, *_fit_line(chip), a["accent"], CAPTION_Y))
     return dict(p=(rng.random(), rng.random()), items=tuple(items), question=f"¿Cuánto es {text}?",
-                answer=f"{text} = {value} (trampa: {wrong})", voice=tuple(voice), kind=2, q=(0.20, (680 - 960) / 1080))
+                answer=f"{text} = {value} (trampa: {wrong})", voice=tuple(voice), kind=2, q=TEXT_CARD)
 
 
 # --- secuencia
@@ -579,12 +586,12 @@ def _sequence(rng, ctx, a, st):
     seen.add(tuple(shown))
     seq_txt = ", ".join(map(str, shown))
     q, full = f"{seq_txt}, ?", f"{seq_txt}, {nxt}"
-    items = ((0.2, S, q, _big(q), "", 640), (S, a["length"] - 0.1, full, _big(full), "", 600),
-             (S, a["length"] - 0.1, rule.rstrip("."), 56, "", 760))
+    items = ((0.2, S, q, _card_big(q), "", 870), (S, a["length"] - 0.1, full, _card_big(full), "", 760),
+             (S, a["length"] - 0.1, rule.rstrip("."), _card_big(rule.rstrip("."), 72), "", 960))
     voice = _first(rng, i, "sequence", S, "¿Qué número sigue en esta secuencia?") + \
         [(S + 0.25, f"Sigue el {T.num_es(nxt)}. {rule}")]
     return dict(p=(rng.random(), rng.random()), items=items, question=f"¿Qué número sigue? {q}",
-                answer=f"{nxt} ({rule.rstrip('.').lower()})", voice=tuple(voice), kind=3, q=(0.155, (660 - 960) / 1080))
+                answer=f"{nxt} ({rule.rstrip('.').lower()})", voice=tuple(voice), kind=3, q=TEXT_CARD)
 
 
 # Acertijos con números generados: la estructura es conocida (trampas clásicas) pero los datos cambian siempre, así
@@ -665,12 +672,13 @@ _RIDDLE_FAMILIES = (_rid_age, _rid_bat, _rid_machines, _rid_lily, _rid_bells, _r
                     _rid_piles, _rid_days, _rid_half)
 
 
-RIDDLE_Y = 690          # centro del texto del acertijo (px); deja libre la fila del gancho
+RIDDLE_Y = 885          # centro del enunciado (px): debajo de la carita pensativa de la tarjeta
+RIDDLE_ANSWER_Y = 820   # centro de la respuesta (la carita ya se ha ido)
 
 
 def _riddle_layout(q: str) -> tuple:
     """(texto con saltos ASS, tamaño): el bloque nunca debe invadir la fila del gancho ni la franja de subtítulos."""
-    for width, size in ((24, 84), (28, 72), (32, 64), (36, 58)):
+    for width, size in ((22, 96), (24, 88), (28, 76), (32, 66), (36, 60)):
         lines = textwrap.wrap(q, width)
         if len(lines) * size * 1.2 <= 420:
             break
@@ -690,11 +698,10 @@ def _riddle(rng, ctx, a, st):
     wa, asize = _riddle_layout(ans)
     first = [(0.30, f"{T.SPOKEN_LABEL['riddle']} {T.NUMS[i]}. {q}")]
     dvoice, chip = _debate(rng, a, ans, trap, _speech_end(first))
-    items = ((0.2, S, wq, qsize, "", RIDDLE_Y), (S, a["length"] - 0.1, "RESPUESTA\\N" + wa, asize, "", RIDDLE_Y), chip)
-    block = max((wq.count("\\N") + 1) * qsize, (wa.count("\\N") + 2) * asize) * 1.2          # alto del texto mas alto (px)
+    items = ((0.2, S, wq, qsize, "", RIDDLE_Y), (S, a["length"] - 0.1, "RESPUESTA\\N" + wa, asize, "", RIDDLE_ANSWER_Y), chip)
     voice = tuple(first + dvoice)
     return dict(sym=idx, p=(rng.random(), rng.random()), items=items, question=q, answer=ans, voice=voice,
-                kind=0, q=((block / 2 + 55) / 1080, (RIDDLE_Y - 960) / 1080))
+                kind=0, q=TEXT_CARD)
 
 
 # --- vasos (¿dónde está la bola?)
@@ -789,7 +796,7 @@ _BUILDERS = {
 def build_acts(rng, mode: str, ctx: Ctx) -> tuple:
     plan = _plan(rng, mode, ctx.avail)
     n = len(plan)
-    accent = _bgr(ctx.pal.accent)
+    accent = _bgr(YELLOW)
     state, acts = {}, []
     for i, (ty, start, length, S) in enumerate(plan):
         start += ctx.lead                      # los actos empiezan tras la apertura (gancho hablado)

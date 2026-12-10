@@ -3,6 +3,17 @@
 Todos los cambios relevantes se documentan aquí. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [1.11.0] - 2026-12-09
+
+Los videos pasan al estilo de color de las imágenes del feed.
+
+### Cambiado
+- Degradado de color con rayos (la paleta varía con la semilla), ficha de marca arriba y ficha de pregunta abajo
+  («¿Cuál es tu respuesta?» / «¿Acertaste?»).
+- Cálculo, secuencias, acertijos y Stroop se muestran en una tarjeta azul marino con borde amarillo.
+- Los retos visuales y el bucle conservan su zona de juego, enmarcada por franjas de color; las respuestas quedan dentro.
+- Los textos usan Montserrat Black si `fonts/Montserrat-Black.ttf` existe; si no, Arial Black como antes.
+
 ## [1.10.0] - 2026-12-09
 
 Revisión de los retos: las cuentas explican la jerarquía de operaciones y se corrigen enunciados mal planteados.
