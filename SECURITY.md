@@ -20,12 +20,14 @@ Responderemos lo antes posible y coordinaremos la divulgación una vez corregido
 
 ## Alcance y buenas prácticas
 
-El programa se ejecuta en local y no expone servicios de red. Los puntos a tener en cuenta son:
+El programa se ejecuta en local y no abre puertos ni expone servicios de red. Los puntos a tener en cuenta son:
 
 - **Procesos externos:** invoca `ffmpeg` y `ffprobe` del `PATH` con argumentos en lista (sin shell). Instala FFmpeg
   desde una fuente de confianza.
-- **Red:** solo `edge-tts` se conecta a Internet (síntesis de voz). El texto enviado es el guion generado por el
-  programa; no se envían datos personales.
-- **Archivos:** los videos se escriben únicamente dentro de la carpeta indicada con `--out` (por defecto `output/`); la caché de voz se guarda en `.cache/`.
+- **Red:** `edge-tts` envía a Microsoft el guion generado por el programa; la voz local descarga sus modelos de Hugging
+  Face la primera vez; el autopiloto publica en tu página con la Graph API de Meta.
+- **Token:** `PAGE_ACCESS_TOKEN` solo vive en tu `.env` (ignorado por Git) y se oculta en mensajes y registros.
+- **Archivos:** los videos se escriben únicamente dentro de la carpeta indicada con `--out` (por defecto `output/`); la caché de voz es
+  temporal y se borra al terminar cada video.
 - **`iniciar.bat`:** puede instalar Python y FFmpeg con `winget`. Revisa el script antes de ejecutarlo.
 - No subas a este repositorio claves, tokens, rutas personales ni videos generados.

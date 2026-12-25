@@ -30,39 +30,17 @@ class GpuRenderer:
         self.fbo.use()
         self._uniforms = {n: self.prog[n] for n in self.prog if isinstance(self.prog[n], moderngl.Uniform)}
         self.mode = scene.mode
-        self._cur_act = None
-        self._textures = []
-        self._set({"u_res": (float(spec.width), float(spec.height)), "u_pass": 0, **shader_static(scene)})
+        self._set({"u_res": (float(spec.width), float(spec.height)), **shader_static(scene)})
 
     def _set(self, values: dict):
         for name, val in values.items():
-            u = self._uniforms.get(name)  # None si el compilador elimino el uniform
+            u = self._uniforms.get(name)
             if u is None:
                 continue
-            if isinstance(val, (bytes, bytearray)):   # arrays de uniforms (enjambre)
+            if isinstance(val, (bytes, bytearray)):
                 u.write(val)
             else:
                 u.value = val
-
-    def _build_stereo(self, ufs: dict):
-        """Ojo magico: pasada de profundidad -> CPU integra la fase por fila -> texturas u_phi / u_dep."""
-        W, H = self.spec.width, self.spec.height
-        self._set(ufs)
-        self._set({"u_pass": 1})
-        self.vao.render(moderngl.TRIANGLE_STRIP)
-        raw = np.frombuffer(self.fbo.read(components=3, alignment=1), np.uint8).reshape(H, W, 3)[:, :, 0].copy()
-        period, shift = ufs["u_me"]
-        dep = raw.astype("f4") / 255.0
-        phi = np.cumsum(1.0 / (period - shift * dep), axis=1, dtype=np.float32)   # fase en periodos
-        for t in self._textures:
-            t.release()
-        t_phi = self.ctx.texture((W, H), 1, phi.tobytes(), dtype="f4")
-        t_dep = self.ctx.texture((W, H), 1, dep.tobytes(), dtype="f4")
-        for loc, t in enumerate((t_phi, t_dep)):
-            t.filter = (moderngl.NEAREST, moderngl.NEAREST)
-            t.use(location=loc)
-        self._textures = [t_phi, t_dep]
-        self._set({"u_pass": 0, "u_phi": 0, "u_dep": 1})
 
     def frames(self, timeline: Timeline):
         """Generador de frames RGB24 (bytes) a spec.fps."""
@@ -70,11 +48,8 @@ class GpuRenderer:
         t0 = time.perf_counter()
         for i in range(spec.frames):
             ufs = timeline.uniforms(i / spec.fps)
-            act, ty = ufs.pop("_act", None), ufs.pop("_type", None)
-            if act != self._cur_act:                               # acto nuevo
-                self._cur_act = act
-                if ty == "magiceye":                               # recalcular el estereograma
-                    self._build_stereo(ufs)
+            ufs.pop("_act", None)
+            ufs.pop("_type", None)
             self._set(ufs)
             self.vao.render(moderngl.TRIANGLE_STRIP)
             yield self.fbo.read(components=3, alignment=1)

@@ -241,9 +241,7 @@ class Canvas:
         self.put(lay)
         x0, y0, x1, y1 = 40, BAND_Y[0], W - 40, BAND_Y[1]
         self.card((x0, y0, x1, y1), radius=44, fill=(*self.pal.ink, 235), outline=self.pal.accent, outline_w=5)
-        self.arrow_down(112, (y0 + y1) / 2, fill=self.pal.accent)
-        self.arrow_down(W - 112, (y0 + y1) / 2, fill=self.pal.accent)
-        self.text(cta, W / 2, y0 + 50, 700, 66, "black", 56, fill=self.pal.accent, stroke_fill=(0, 0, 0), stroke_ratio=0.04,
+        self.text(cta, W / 2, y0 + 50, 860, 66, "black", 56, fill=self.pal.accent, stroke_fill=(0, 0, 0), stroke_ratio=0.04,
                   extrude=False)
-        self.text(sub, W / 2, y0 + 112, 700, 40, "bold", 34, fill=(255, 255, 255), stroke_fill=(0, 0, 0),
+        self.text(sub, W / 2, y0 + 112, 860, 40, "bold", 34, fill=(255, 255, 255), stroke_fill=(0, 0, 0),
                   stroke_ratio=0.04, extrude=False)

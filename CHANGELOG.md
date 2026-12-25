@@ -3,6 +3,21 @@
 Todos los cambios relevantes se documentan aquí. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [1.12.0] - 2026-12-25
+
+Videos cortos, voz local, nuevos retos y disco sin caché acumulada.
+
+### Añadido
+- Duración configurable: preset `corto` (28 s, por defecto), `largo` (63 s) o 18–65 s (`--tiempo`, `--duration`).
+- Voz local en GPU con Qwen3-TTS (`.venv_tts`, `requirements-tts.txt`), con respaldo `edge-tts` (`--tts`).
+- Música rítmica procedural con *ducking* bajo la voz y pistas opcionales en `assets/music/`.
+- Retos de palabras, intruso, trivia, mito y palabra distinta, con contenido editable en `content/`.
+
+### Cambiado
+- Catálogo de 13 retos más el video mixto.
+- La caché de voz es temporal: se crea en la carpeta del video y se borra al terminar, también si el render falla.
+- Documentación actualizada (español, inglés, arquitectura y seguridad).
+
 ## [1.11.0] - 2026-12-09
 
 Los videos pasan al estilo de color de las imágenes del feed.

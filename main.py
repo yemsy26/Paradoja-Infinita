@@ -1,7 +1,10 @@
-"""Paradoja Infinita - generador procedural de videos para Facebook Reels / In-Stream.
+"""Paradoja Infinita - generador procedural de videos de alta retencion para Facebook Reels.
 
 Sin argumentos abre el menu interactivo.
-Automatizacion (sin menu):  python main.py --mode random --count 5
+Automatizacion:
+  python main.py --mode random --tiempo corto --count 1   (28 s, crecimiento/retencion)
+  python main.py --mode random --tiempo largo --count 1   (63 s, umbral de monetizacion)
+  python main.py --mode wordfill --duration 32 --tts local --voice Vivian
 """
 import argparse
 import secrets
@@ -15,7 +18,7 @@ from pathlib import Path
 from paradoja.audio import build_bed
 from paradoja.catalog import append_history, choose, entry_for, load_history, pick_mode, recent_posts, recent_titles, stats
 from paradoja.clipboard import copy_file_to_clipboard
-from paradoja.config import VideoSpec
+from paradoja.config import DEFAULT_PRESET, DURATION_PRESETS, MAX_DURATION, MIN_DURATION, VideoSpec, resolve_duration
 from paradoja.encoder import FfmpegEncoder, pick_codec
 from paradoja.metadata import MODE_LABEL, video_slug, write_metadata
 from paradoja.renderer import GpuRenderer
@@ -24,27 +27,62 @@ from paradoja.script_es import build_script
 from paradoja.style import install_font
 from paradoja.subtitles import build_ass
 from paradoja.timeline import Timeline
-from paradoja.tts import synthesize_all
+from paradoja.tts import DEFAULT_EDGE_VOICE, DEFAULT_LOCAL_VOICE, LOCAL_VOICES, local_tts_python, synthesize_all
 
 ROOT = Path(__file__).parent
 
 MENU = """
 ==================================================================
-   PARADOJA INFINITA  -  generador de videos procedurales
+   PARADOJA INFINITA  -  generador de Reels de alta retencion
 ==================================================================
-  [1] Aleatorio inteligente   (RECOMENDADO) elige el reto menos
-                              usado recientemente y evita repetir
-  [2] Video mixto             5-7 mini-retos distintos en 1 video
-  [3] Elegir un reto concreto ({n_types} retos + bucle)
-  [4] Estadisticas y ultimos videos
+  Duracion: {dur_label:<28} | Voz: {voice_label}
+------------------------------------------------------------------
+  [1] Aleatorio inteligente   (RECOMENDADO) prioriza retos de mayor
+                              retencion y evita repetir contenido
+  [2] Video mixto             2-3 retos (corto) o 5-6 (largo)
+  [3] Elegir un reto concreto ({n_types} retos curados)
+  [4] Cambiar duracion        Corto 28s / Largo 63s / Personalizado
+  [5] Cambiar voz             Local humana GPU ({local_voices}) o Edge
+  [6] Estadisticas y ultimos videos
   [0] Salir
 ------------------------------------------------------------------"""
 
 
+def _effective_duration(args) -> float:
+    if getattr(args, "duration", None) is not None:
+        return resolve_duration(args.duration)
+    return resolve_duration(getattr(args, "tiempo", DEFAULT_PRESET))
+
+
+def _effective_voice(args) -> str:
+    if getattr(args, "voice", None):
+        return args.voice
+    return DEFAULT_LOCAL_VOICE if args.tts == "local" else DEFAULT_EDGE_VOICE
+
+
+def clean_work(work: Path) -> None:
+    """Borra la cache de voz y el audio intermedio. Si el render fallo, deja solo el log y los subtitulos."""
+    shutil.rmtree(work / "tts", ignore_errors=True)
+    (work / "bed.wav").unlink(missing_ok=True)
+    for folder in (work, work.parent):  # no dejar carpetas vacias
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+
+
 def generate(mode: str, seed: int, args) -> int:
-    """Genera un video (y su .txt) en output/<fecha>/<slug>/ y lo registra en el historial."""
+    """Genera un video (y su .txt) en output/<fecha>/<slug>/ y lo registra en el historial. No deja cache."""
+    works = []
+    try:
+        return _generate(mode, seed, args, works)
+    finally:
+        if not args.keep_work:
+            for work in works:
+                clean_work(work)
+
+
+def _generate(mode: str, seed: int, args, works: list) -> int:
     mode = pick_mode(mode, seed)
-    spec = VideoSpec(duration=args.duration)
+    spec = VideoSpec(duration=_effective_duration(args))
     scene = build_scene(seed, mode, spec)
     tl = Timeline(spec, scene)
     slug = video_slug(scene)
@@ -52,16 +90,20 @@ def generate(mode: str, seed: int, args) -> int:
     out = folder / f"{slug}.mp4"
     work = folder / "work"
     work.mkdir(parents=True, exist_ok=True)
+    works.append(work)
     t0 = time.perf_counter()
 
-    print(f"\nFormato: {MODE_LABEL[mode]} | semilla: {seed} | paleta: {scene.palette.name}")
+    voice = _effective_voice(args)
+    engine = args.tts
+    print(f"\nFormato: {MODE_LABEL[mode]} | duracion: {spec.duration:.0f}s ({spec.preset_name}) | semilla: {seed} | paleta: {scene.palette.name}")
     if scene.acts:
         print("  Retos: " + ", ".join(TYPES[a.type].menu for a in scene.acts))
-    print("[1/4] Voz (edge-tts)...")
-    clips = synthesize_all(build_script(scene, tl), args.voice, ROOT / ".cache" / "tts", spec.duration)
+    print(f"[1/4] Voz ({'LOCAL Qwen3-TTS GPU: ' + voice if engine == 'local' else 'edge-tts: ' + voice})...")
+    clips = synthesize_all(build_script(scene, tl), voice, work.resolve() / "tts", spec.duration, engine=engine)
 
-    print("[2/4] Audio procedural + subtitulos...")
-    bed = build_bed(work / "bed.wav", spec.duration, tl.sfx(), seed, loop=tl.is_loop)
+    print("[2/4] Musica ritmica + SFX + subtitulos...")
+    voice_spans = [(c.start, c.start + c.duration) for c in clips]
+    bed = build_bed(work / "bed.wav", spec.duration, tl.sfx(), seed, loop=False, voice_spans=voice_spans)
     build_ass(work / "subs.ass", clips, tl, spec, font=install_font(work))
 
     print("[3/4] Render GPU + codificacion...")
@@ -80,9 +122,9 @@ def generate(mode: str, seed: int, args) -> int:
         print(f"FFmpeg fallo (codigo {rc}). Log: {work / 'ffmpeg.log'}")
         return rc
 
-    # portada: el fotograma con el gancho a pantalla completa (sube esta imagen como miniatura del Reel)
+    # Portada tomada en t=0.25 s: gancho amarillo + primer reto ya visibles y nitidos desde el inicio
     cover = out.with_name(f"{slug}_portada.jpg")
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "1.0", "-i", str(out), "-frames:v", "1", "-q:v", "2", str(cover)],
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "0.25", "-i", str(out), "-frames:v", "1", "-q:v", "2", str(cover)],
                    capture_output=True)
 
     history = load_history(args.out)
@@ -108,12 +150,11 @@ def generate(mode: str, seed: int, args) -> int:
 
 
 def next_target(mode: str, seed, args) -> tuple:
-    """(semilla, formato). Sin semilla explicita, `choose` elige la opcion mas novedosa segun el historial."""
     if seed is not None:
         return seed, pick_mode(mode, seed)
     if mode in ("random", "mix"):
         avoid = tuple(m for m in (getattr(args, "evitar", "") or "").split(",") if m)
-        return choose(mode, load_history(args.out), VideoSpec(duration=args.duration), avoid=avoid)
+        return choose(mode, load_history(args.out), VideoSpec(duration=_effective_duration(args)), avoid=avoid)
     return secrets.randbits(32), mode
 
 
@@ -131,7 +172,6 @@ def ask_count(default: int = 1) -> int:
 
 
 def concrete_menu() -> str:
-    """Lista de retos por categoria. Devuelve el nombre del formato elegido o '' si se cancela."""
     order = []
     print("\n--- Elegir un reto concreto " + "-" * 38)
     for cat in dict.fromkeys(t.category for t in TYPES.values()):
@@ -139,22 +179,68 @@ def concrete_menu() -> str:
         for t in TYPES.values():
             if t.category == cat:
                 order.append(t.name)
-                print(f"    [{len(order):>2}] {t.menu:<16} {t.desc}")
-    order.append("loop")
-    print(f"  ESPECIAL\n    [{len(order):>2}] {'Bucle infinito':<16} Perfect loop geometrico hipnotico")
+                print(f"    [{len(order):>2}] {t.menu:<20} {t.desc}")
     print("    [ 0] Volver")
     raw = ask("Elige un reto: ")
     return order[int(raw) - 1] if raw.isdigit() and 1 <= int(raw) <= len(order) else ""
 
 
+def duration_menu(args) -> None:
+    print(f"\n--- Duracion del video ({MIN_DURATION:g} a {MAX_DURATION:g} s) ---")
+    print(f"  [1] Corto  ({DURATION_PRESETS['corto']:.0f} s)  - Crecimiento / alta retencion en Reels (RECOMENDADO)")
+    print(f"  [2] Largo  ({DURATION_PRESETS['largo']:.0f} s)  - Umbral >60 s para monetizacion una vez activa")
+    print("  [3] Personalizado   - Escribe los segundos exactos (ej. 22, 35, 45, 63)")
+    c = ask("Elige opcion [1-3]: ")
+    if c == "1":
+        args.tiempo, args.duration = "corto", None
+    elif c == "2":
+        args.tiempo, args.duration = "largo", None
+    elif c == "3":
+        raw = ask(f"Segundos ({MIN_DURATION:g}-{MAX_DURATION:g}): ")
+        try:
+            val = resolve_duration(raw)
+            VideoSpec(duration=val)
+            args.duration = val
+        except ValueError as e:
+            print(f"Valor no valido: {e}")
+
+
+def voice_menu(args) -> None:
+    has_local = local_tts_python() is not None
+    print("\n--- Motor y voz ---")
+    print(f"  Local GPU disponible: {'SI (.venv_tts Qwen3-TTS)' if has_local else 'NO'}")
+    for idx, v in enumerate(LOCAL_VOICES, start=1):
+        tag = " (RECOMENDADA)" if v in ("Aiden", "Vivian") else ""
+        print(f"  [{idx}] Local GPU - {v}{tag}")
+    print(f"  [{len(LOCAL_VOICES) + 1}] Edge-TTS online ({DEFAULT_EDGE_VOICE})")
+    c = ask(f"Elige voz [1-{len(LOCAL_VOICES) + 1}]: ")
+    if c.isdigit():
+        k = int(c)
+        if 1 <= k <= len(LOCAL_VOICES):
+            args.tts, args.voice = "local", LOCAL_VOICES[k - 1]
+        elif k == len(LOCAL_VOICES) + 1:
+            args.tts, args.voice = "edge", DEFAULT_EDGE_VOICE
+
+
 def interactive(args) -> int:
     while True:
-        print(MENU.format(n_types=len(TYPES)))
-        choice = ask("Elige una opcion [0-4]: ")
+        dur = _effective_duration(args)
+        preset = VideoSpec(duration=dur).preset_name
+        dur_label = f"{preset.upper()} ({dur:.0f}s)"
+        voice_label = f"{'LOCAL ' if args.tts == 'local' else 'EDGE '}{_effective_voice(args)}"
+        print(MENU.format(n_types=len(TYPES), dur_label=dur_label, voice_label=voice_label,
+                          local_voices="/".join(LOCAL_VOICES[:3])))
+        choice = ask("Elige una opcion [0-6]: ")
         if choice == "0":
             print("Hasta luego.")
             return 0
         if choice == "4":
+            duration_menu(args)
+            continue
+        if choice == "5":
+            voice_menu(args)
+            continue
+        if choice == "6":
             print("\n" + "\n".join(stats(load_history(args.out))))
             continue
         if choice not in ("1", "2", "3"):
@@ -178,7 +264,7 @@ def interactive(args) -> int:
             seed, fmt = next_target(mode, int(seed_raw) + i if seed_raw else None, args)
             try:
                 generate(fmt, seed, args)
-            except Exception as e:  # el menu sigue vivo si falla un video
+            except Exception as e:
                 print(f"ERROR: {e}")
                 break
         print()
@@ -189,14 +275,19 @@ def main() -> int:
     ap.add_argument("--mode", choices=[*MODES, "random"], help="salta el menu y genera directamente")
     ap.add_argument("--count", type=int, default=1, help="videos a generar con --mode")
     ap.add_argument("--seed", type=int, default=None, help="semilla (por defecto: la mas novedosa segun el historial)")
-    ap.add_argument("--duration", type=float, default=63.0, help="segundos (61.5-65)")
-    ap.add_argument("--voice", default="es-MX-JorgeNeural")
+    ap.add_argument("--tiempo", default=DEFAULT_PRESET,
+                    help="preset o segundos: 'corto' (28s crecimiento), 'largo' (63s monetizacion) o numero 18-65")
+    ap.add_argument("--duration", type=float, default=None, help="segundos exactos (18-65); sustituye a --tiempo")
+    ap.add_argument("--tts", default="local", choices=["local", "edge"],
+                    help="motor de voz: 'local' (Qwen3-TTS GPU, por defecto) o 'edge' (respaldo)")
+    ap.add_argument("--voice", default=None,
+                    help="voz: Aiden/Vivian/Serena/Ryan (local) o es-MX-JorgeNeural (edge)")
     ap.add_argument("--codec", default="auto", choices=["auto", "h264_nvenc", "hevc_nvenc", "libx264"])
     ap.add_argument("--out", type=Path, default=ROOT / "output")
     ap.add_argument("--keep-work", action="store_true", help="conserva audio/subtitulos/log intermedios")
     ap.add_argument("--no-copy", action="store_true", help="no copiar el texto de publicacion al portapapeles")
     ap.add_argument("--evitar", default="", metavar="FORMATO,FORMATO",
-                    help="con --mode random, formatos que no se repiten si hay otros (el autopiloto pasa los ya publicados hoy)")
+                    help="con --mode random, formatos que no se repiten si hay otros")
     args = ap.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")

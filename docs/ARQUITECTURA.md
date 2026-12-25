@@ -25,22 +25,24 @@ copy_es.py (pools) ─► spin.py (expande {a|b} con el rng de la semilla) ─�
 ## Estructura temporal
 
 ```text
-| apertura 2,5-4,4 s | acto 1 | acto 2 | … | acto N | cierre 4-5 s |      (N = 4-7, duraciones variables)
-                         └ búsqueda (largo − R) ┘└ revelación R ┘      (R = `TypeInfo.reveal`: 3 s, 3,5 s en los retos con
-                                                                       texto y 5 s en cálculo y acertijo, por el debate)
+| apertura 1,6-3,4 s | acto 1 | acto 2 | … | acto N | cierre 2,2-3,6 s |
+                              └ búsqueda (largo − R) ┘└ revelación R ┘      (R = `TypeInfo.reveal`, ajustada a la duración)
 ```
 
 Un video es una lista de **actos** (`scene.Act`); cada acto es un reto de un tipo (`scene.TYPES`). Un video de tipo único
-repite el tipo; el video `mix` combina tipos distintos. La **apertura** (`Scene.lead`, 2,5–4,4 s según lo que dure el
-gancho hablado) deja el primer reto ya formado y quieto mientras suena y se lee el gancho (`Scene.hook`); los actos
-empiezan en `lead`. El **cierre** (`Scene.outro_len`, 4–5 s) narra y quema la llamada a seguir (`Scene.cta`), y pide
-preguntar por el resultado (sin pedir comentar ni compartir).
+repite el tipo; el video `mix` combina tipos distintos. La **apertura** (`Scene.lead`) deja el primer reto ya formado y
+quieto mientras suena y se lee el gancho (`Scene.hook`). El **cierre** (`Scene.outro_len`) narra y quema la llamada a
+seguir (`Scene.cta`).
 
-`acts._plan` reparte los 59,5-60 s disponibles entre los actos escalando la duración base de cada tipo
-(`TypeInfo.base_len`). `acts.build_acts` llama al constructor del tipo, que devuelve todo lo que el acto necesita:
-parámetros del shader, **narración** (`voice`), **texto en pantalla** (`items`), pregunta y respuesta.
+`acts._plan` reparte el tiempo disponible (preset `corto` 28 s, `largo` 63 s o 18–65 s) entre los actos escalando la
+duración base de cada tipo (`TypeInfo.base_len`). `acts.build_acts` llama al constructor del tipo, que devuelve todo lo que
+el acto necesita: parámetros del shader, **narración** (`voice`), **texto en pantalla** (`items`), pregunta y respuesta.
 
-El modo `loop` no tiene actos: toda la animación es periódica con periodo `duración / k`.
+## Voz y caché
+
+`tts.synthesize_all` usa `tts_local_worker.py` dentro de `.venv_tts` (Qwen3-TTS + faster-whisper) y, si no existe,
+`edge-tts`. La caché de frases vive en `<carpeta del video>/work/tts` y `main.clean_work` la borra al terminar, también si
+el render falla (salvo con `--keep-work`).
 
 ## Convenciones del shader (`shaders/scene.frag`)
 
@@ -48,25 +50,22 @@ El modo `loop` no tiene actos: toda la animación es periódica con periodo `dur
 - `u_scene` selecciona el tipo de reto **del acto actual** (`TypeInfo.scene_id`); la rejilla (`u_grid`, `u_cell`, `u_hex`)
   también es por acto. `u_kind` es la variante dentro del tipo.
 - `u_pop` (0–1) escala/desvanece la escena al entrar y salir del acto (el primer acto entra ya formado: el primer fotograma sirve de miniatura); `u_reveal` (0–1) activa la revelación.
-- `u_actph` es el reloj de movimiento del acto: se congela al empezar la revelación (en `count`, 2 s antes, para poder contar; excepto en `swarm`, donde es la
-  integral de una velocidad con rampa y frenada, ver `scene.swarm_clock`).
+- `u_actph` es el reloj de movimiento del acto: se congela al empezar la revelación.
 - Las figuras comparten SDF (`shapeSDi`) para que el vocabulario geométrico sea común a todos los modos.
-- Los textos nunca se dibujan en el shader (excepto las etiquetas numéricas de la revelación del conteo y de los vasos): van en ASS.
-- Los retos de texto (`u_scene = 10`) dibujan una tarjeta de lectura (`u_q` = semialto y centro) y símbolos flotantes según `u_kind`
-  (0 acertijo, 1 colores, 2 cálculo, 3 secuencia).
-  Los dígitos de 7 segmentos usan `numSD`, que voltea la `y` (el SDF usa y hacia arriba, la imagen hacia abajo). Mantén el objetivo del reto fuera de la franja
-  `config.SUB_BAND` (la que tapan los subtítulos).
+- Los textos nunca se dibujan en el shader (excepto las etiquetas numéricas de la revelación de los vasos): van en ASS.
+- Escenas disponibles: ilusiones (`u_scene = 1`), sincronización (3), tarjeta de texto (10), vasos (11) y Simón (12).
+  Mantén el objetivo del reto fuera de la franja `config.SUB_BAND` (la que tapan los subtítulos).
 
 ## Detalles por modo
 
 | Modo | Detalle técnico |
 |---|---|
-| `sync` | La figura usa una trayectoria de Lissajous con frecuencias inconmensurables y `tau = t − hit`. `tau == 0` solo en el frame del encaje (`hit` está alineado a frame). Al revelar, `tau` avanza en cámara lenta |
-| `ishihara` | Voronoi con puntos animados; la máscara (dígitos de 7 segmentos o SDF de figura) se evalúa en el centro de cada celda. Ruido de color re-sorteado 3 veces por segundo |
-| `swarm` | Hasta 40 partículas con posición analítica `p_i(s)`; los parámetros viajan en arrays de uniforms. `scene._swarm_act` re-muestrea hasta que el objetivo quede visible al detenerse |
-| `magiceye` | Pasada 1 (`u_pass=1`): mapa de profundidad. La CPU integra `1/(P − k·d)` por fila → textura de fase `u_phi`. Pasada 2: patrón de puntos periódico en esa fase |
-| `contrast` | Bloque de luminosidad constante; el fondo oscila según tres variantes. Al revelar el fondo se iguala al bloque |
-| `loop` | Todas las fases son múltiplos enteros de 2π; el audio ajusta sus frecuencias a un número entero de ciclos |
+| `wordfill`, `intruder`, `trivia`, `myth`, `riddle` | Tarjeta de texto; el contenido sale de `content/*.json` (y familias generadas) |
+| `wordodd`, `math`, `sequence`, `stroop` | Tarjeta de texto con contenido generado desde la semilla |
+| `cups` | Bola bajo uno de tres vasos que se intercambian a velocidad creciente |
+| `simon` | Cuatro pads que se iluminan con su nota |
+| `sync` | La figura usa una trayectoria de Lissajous con frecuencias inconmensurables; `tau == 0` solo en el frame del encaje |
+| `illusion` | 8 ilusiones ópticas (`scene.ILLUSIONS`) que se desenmascaran al revelar |
 
 ## Cómo añadir un tipo de reto
 
@@ -148,4 +147,4 @@ semilla elegida se guarda en el nombre del video, así que sigue siendo reproduc
 
 - El render usa el contexto OpenGL por defecto de Windows; en portátiles con dos GPU puede ser la integrada.
 - Los guiones están en español. Soportar otros idiomas implica un módulo equivalente a `script_es.py`.
-- `edge-tts` requiere conexión a Internet la primera vez que se sintetiza cada frase.
+- `edge-tts` requiere conexión a Internet; la voz local, solo para descargar los modelos la primera vez.

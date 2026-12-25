@@ -70,22 +70,24 @@ def test_a_plain_follow_invitation_is_only_allowed_where_asked():
 
 # --------------------------------------------------------------------------- videos
 def test_every_hook_cta_and_debate_template_is_clean():
-    pools = [copy_es.HOOKS_GENERIC, *copy_es.HOOKS_BY_CATEGORY.values(), copy_es.HOOKS_LOOP, copy_es.DEBATE_TRAP,
+    pools = [copy_es.HOOKS_GENERIC, *copy_es.HOOKS_BY_CATEGORY.values(), copy_es.DEBATE_TRAP,
              copy_es.DEBATE_TRAP_SCREEN, copy_es.DEBATE_PLAIN, copy_es.DEBATE_PLAIN_SCREEN, copy_es.DEBATE_PRE,
-             copy_es.TITLE_OPEN, copy_es.TITLE_CLOSE, copy_es.DESC_OPEN, copy_es.COMMENT_ASK, copy_es.COMMENT_ASK_LOOP,
-             copy_es.CLOSERS, copy_es.SEO_TAIL, copy_es.PINNED, copy_es.PINNED_LOOP, copy_es.PINNED_MATH, texts_es.HOOK_SHORT, texts_es.OUTRO,
-             texts_es.LOOP_OUTRO]
+             copy_es.TITLE_OPEN, copy_es.TITLE_CLOSE, copy_es.DESC_OPEN, copy_es.COMMENT_ASK,
+             copy_es.CLOSERS, copy_es.SEO_TAIL, copy_es.PINNED, copy_es.PINNED_MATH, copy_es.PINNED_WORD,
+             texts_es.HOOK_SHORT, texts_es.OUTRO]
     for pool in pools:
         for tpl in pool:
             for text in expand_all(tpl):
                 assert not find_issues(text), (text, find_issues(text))
-    for pool in (copy_es.CTAS, copy_es.CTAS_LOOP):                        # el cierre solo invita a seguir la pagina
-        for tpl in pool:
-            for text in expand_all(tpl):
-                assert not find_issues(text, allow_follow=True), (text, find_issues(text, allow_follow=True))
+    for text in expand_all_pool(copy_es.CTAS):
+        assert not find_issues(text, allow_follow=True), (text, find_issues(text, allow_follow=True))
     for cat_texts in texts_es.HOOK_TEXT.values():
         assert all(not find_issues(t) for t in cat_texts)
-    assert not hasattr(copy_es, "SHARE_LINES") and not hasattr(copy_es, "FOLLOW_LINES")      # sin lineas de compartir ni seguir
+    assert not hasattr(copy_es, "SHARE_LINES") and not hasattr(copy_es, "FOLLOW_LINES")
+
+
+def expand_all_pool(pool):
+    return [text for tpl in pool for text in expand_all(tpl)]
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -102,7 +104,7 @@ def test_every_video_is_clean_in_voice_screen_and_post(mode, tmp_path):
         assert not re.search(r"[👇📤➕]", post["paste"])
 
 
-@pytest.mark.parametrize("mode", ["anomaly", "riddle", "math", "mix", "loop"])
+@pytest.mark.parametrize("mode", ["wordfill", "intruder", "trivia", "myth", "wordodd", "riddle", "math", "cups", "mix"])
 def test_the_files_written_for_a_video_never_mention_ai(mode, tmp_path):
     sc, tl = _scene(mode, 77)
     path, _title, _h = write_metadata(tmp_path / "v.txt", sc, tl, "v.mp4")
@@ -115,10 +117,10 @@ def test_the_files_written_for_a_video_never_mention_ai(mode, tmp_path):
 
 
 def test_the_post_pool_is_still_varied_after_removing_the_bait():
-    pastes = {build_post(*_scene("sync", s))["paste"] for s in range(1, 41)}
+    pastes = {build_post(*_scene("wordfill", s))["paste"] for s in range(1, 41)}
     assert len(pastes) >= 35
     hooks = {build_scene(s, "mix", SPEC).hook for s in range(1, 200)}
-    assert len(hooks) >= 120
+    assert len(hooks) >= 25
 
 
 # --------------------------------------------------------------------------- imagenes

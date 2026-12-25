@@ -36,10 +36,9 @@ class Artifact:
 # no importa `paradoja.scene`; una prueba comprueba que coinciden con `scene.MODES`, `metadata.MODE_SLUG` y `feed.puzzles.MODES`.
 IMAGE_TEMPLATES = ("pemdas", "cubos", "fracciones", "opciones")
 VIDEO_SLUG_TO_MODE = {
-    "anomalia": "anomaly", "ilusion": "illusion", "ishihara": "ishihara", "ojomagico": "magiceye", "contraste": "contrast",
-    "sincronia": "sync", "enjambre": "swarm", "conteo": "count", "cambio": "flicker", "memoria": "memory", "stroop": "stroop",
-    "calculo": "math", "secuencia": "sequence", "acertijo": "riddle", "bucle": "loop", "mixto": "mix", "vasos": "cups",
-    "simon": "simon", "numerodistinto": "digits",
+    "palabra": "wordfill", "intruso": "intruder", "trivia": "trivia", "mito": "myth", "distinta": "wordodd",
+    "acertijo": "riddle", "calculo": "math", "secuencia": "sequence", "stroop": "stroop",
+    "vasos": "cups", "simon": "simon", "sincronia": "sync", "ilusion": "illusion", "mixto": "mix",
 }
 VIDEO_TEMPLATES = tuple(VIDEO_SLUG_TO_MODE.values())
 TEMPLATES = {"foto": IMAGE_TEMPLATES, "video": VIDEO_TEMPLATES}
@@ -114,6 +113,10 @@ def video_command(cfg: Config, python: str | None = None, avoid=()) -> list:
     """main.py en modo aleatorio inteligente: un video, sin tocar el portapapeles. `avoid` = formatos que no debe repetir."""
     cmd = [python or project_python(), str(ROOT / "main.py"), "--mode", "random", "--count", "1", "--no-copy",
            "--out", str(cfg.video_out)]
+    if getattr(cfg, "video_duration", ""):
+        cmd += ["--tiempo", str(cfg.video_duration)]
+    if getattr(cfg, "tts_engine", ""):
+        cmd += ["--tts", str(cfg.tts_engine)]
     return cmd + (["--evitar", ",".join(avoid)] if avoid else [])
 
 

@@ -95,6 +95,8 @@ class Config:
     gen_timeout_min: int = 25
     image_out: Path = ROOT / "output_imagenes"
     video_out: Path = ROOT / "output"
+    video_duration: str = "corto"     # corto (28s crecimiento), largo (63s monetizacion), o segundos (18-65)
+    tts_engine: str = "local"         # local (GPU RTX Qwen3-TTS) o edge (respaldo)
     log_file: Path = ROOT / "autopiloto.log"
     state_file: Path = ROOT / "estado_autopiloto.json"
     parse_errors: tuple = ()          # valores del .env que no se pudieron interpretar (salen en problems())
@@ -170,6 +172,8 @@ class Config:
             tolerance_hours=num("TOLERANCIA_HORAS", 3.0, float), retries=num("REINTENTOS", 2),
             retry_minutes=num("REINTENTO_MIN", 20), gen_timeout_min=num("TIMEOUT_GENERAR_MIN", 25),
             image_out=path("SALIDA_IMAGENES", root / "output_imagenes"), video_out=path("SALIDA_VIDEOS", root / "output"),
+            video_duration=env.get("DURACION_VIDEO", "corto").strip() or "corto",
+            tts_engine=env.get("VOZ_MOTOR", "local").strip().lower() or "local",
             log_file=path("LOG_ARCHIVO", root / "autopiloto.log"),
             state_file=path("ESTADO_ARCHIVO", root / "estado_autopiloto.json"),
             parse_errors=tuple(errors), notes=tuple(notes),
@@ -202,5 +206,5 @@ ENV_KEYS = frozenset({
     "PAGE_ID", "PAGE_ACCESS_TOKEN", "GRAPH_VERSION", "HORARIOS_FOTOS", "HORARIOS_VIDEOS", "MAX_FOTOS_DIA", "MAX_VIDEOS_DIA",
     "FOTO_HORA", "VIDEO_HORA", "MAX_POSTS_DIA", "JITTER_MIN", "JITTER_MAX",
     "IA_ETIQUETA", "DRY_RUN", "TOLERANCIA_HORAS", "MIN_INTERVALO_MINUTOS", "REINTENTOS", "REINTENTO_MIN", "TIMEOUT_GENERAR_MIN", "SALIDA_IMAGENES",
-    "SALIDA_VIDEOS", "LOG_ARCHIVO", "ESTADO_ARCHIVO",
+    "SALIDA_VIDEOS", "DURACION_VIDEO", "VOZ_MOTOR", "LOG_ARCHIVO", "ESTADO_ARCHIVO",
 })

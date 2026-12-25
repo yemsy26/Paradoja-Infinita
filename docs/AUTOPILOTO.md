@@ -27,8 +27,10 @@ Qué necesitas (los paneles de Meta cambian a menudo: contrasta con la
 
 - Una **página** de Facebook de la que seas administrador (los Reels solo se publican en páginas, no en perfiles).
 - Una **app** en [developers.facebook.com](https://developers.facebook.com/apps) en la que seas administrador, con los
-  permisos `pages_show_list`, `pages_read_engagement` y `pages_manage_posts`. Con la app en modo desarrollo y tú como
-  administrador de la app y de la página no suele hacer falta revisión de la app; compruébalo en su panel.
+  permisos `pages_show_list`, `pages_read_engagement` y `pages_manage_posts` (**y la app en MODO ACTIVO / Live**).
+  **IMPORTANTE:** Si la app queda en *Modo desarrollo*, Meta oculta al público todo lo publicado por API (solo lo ven
+  los administradores de la app, quedándose en 1–2 vistas). Si prefieres publicar sin pasar App Review, programa tus
+  videos desde **Meta Business Suite**.
 - Un **token de página de larga duración**. La receta habitual:
   1. En el Explorador de la Graph API, con tu app, genera un token de usuario con esos tres permisos.
   2. Cámbialo por uno de larga duración:

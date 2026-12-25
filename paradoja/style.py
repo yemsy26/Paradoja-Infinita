@@ -1,8 +1,4 @@
-"""Estilo de color de los videos, el mismo de las imagenes del feed: degradado vivo, rayos, amarillo y azul marino.
-
-El shader dibuja las formas (franjas, fichas, tarjeta) y los subtitulos ASS ponen el texto encima: las medidas que
-comparten estan aqui.
-"""
+"""Estilo visual de los videos: degradado vivo, rayos, amarillo y azul marino, respetando la zona segura de Reels."""
 import random
 import shutil
 from pathlib import Path
@@ -10,29 +6,24 @@ from pathlib import Path
 from .feed.canvas import PALETTES
 
 YELLOW = (1.0, 0.839, 0.039)
-BRAND_Y = 205                  # centro de la ficha de marca
-BANNER_H = 170                 # ficha de pregunta de la parte baja
-TEXT_SCENE = 10                # u_scene de los retos de texto (fondo de color completo, sin franjas)
-TEXT_CARD = (305 / 1080, (820 - 960) / 1080)        # u_q: tarjeta de 515 a 1125 px
-TEXT_SUB_Y = 1190              # subtitulos palabra a palabra: bajo la tarjeta
-OUTRO_SUB_Y = 1200
-MOVING_SCENES = (5, 8)         # enjambre y conteo: figuras que bajan hasta y = 1500, franja de abajo despues
+BRAND_Y = 200                  # centro de la ficha de marca (arriba, dentro de zona limpia)
+TEXT_SCENE = 10                # u_scene de los retos de tarjeta (fondo degradado completo)
+# u_q = (semialto, centro_y) en unidades de ancho (1080 px). Tarjeta de y=495 a y=1095 (alto 600 px, centro 795).
+TEXT_CARD = (300 / 1080, (795 - 960) / 1080)
+TEXT_SUB_Y = 1168              # subtitulos palabra a palabra: debajo de la tarjeta, dentro de BOTTOM_SAFE (1248)
+VISUAL_SUB_Y = 1175            # subtitulos en escenas visuales (vasos, simon, ilusion, pausa): debajo de la accion
+OUTRO_SUB_Y = 1120
 
 FONT_FILE = Path(__file__).resolve().parent.parent / "fonts" / "Montserrat-Black.ttf"
 FONT_NAME = "Montserrat Black"
-FONT_SCALE = 1.12              # Montserrat es mas baja que Arial Black al mismo tamaño nominal
+FONT_SCALE = 1.10              # ajuste para igualar altura visual con Arial Black
 
 
 def frame_for(scene_id: int) -> tuple:
-    """u_frame: (fin de la franja de arriba, inicio de la de abajo, inicio de la ficha de pregunta) en px."""
+    """u_frame: (fin de la franja superior, inicio de la franja inferior, 0.0 sin banner inferior tapado por Reels)."""
     if scene_id == TEXT_SCENE:
-        return (0.0, 1920.0, 1290.0)
-    if scene_id in MOVING_SCENES:
-        return (300.0, 1500.0, 1530.0)
-    return (300.0, 1350.0, 1380.0)
-
-
-LOOP_FRAME = (300.0, 1350.0, 0.0)       # el bucle no es un reto con respuesta: sin ficha de pregunta
+        return (0.0, 1920.0, 0.0)
+    return (295.0, 1255.0, 0.0)
 
 
 def colors(seed: int) -> tuple:

@@ -40,8 +40,9 @@ class FfmpegEncoder:
         labels = ""
         for i, c in enumerate(clips, start=1):
             ms = round(c.start * 1000)
-            fc.append(f"[{i}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=1.6,"
-                      f"adelay={ms}|{ms}[a{i}]")
+            fc.append(f"[{i}:a]aformat=sample_rates=48000:channel_layouts=stereo,"
+                      f"highpass=f=75,acompressor=threshold=-18dB:ratio=2.2:attack=10:release=110,"
+                      f"volume=1.35,adelay={ms}|{ms}[a{i}]")
             labels += f"[a{i}]"
         fc.append(f"[{n + 1}:a]aformat=sample_rates=48000:channel_layouts=stereo[bed]")
         fc.append(f"{labels}[bed]amix=inputs={n + 1}:normalize=0:duration=longest,alimiter=limit=0.95[aout]")

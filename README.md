@@ -5,9 +5,9 @@
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)
 ![Plataforma](https://img.shields.io/badge/probado%20en-Windows%2011-lightgrey.svg)
 
-**Generador procedural de videos verticales cortos** (1080×1920, 60 fps, 63 s) basado en shaders GLSL, voz neuronal
-y codificación por hardware NVENC. Pensado para canales de retos visuales, ilusiones ópticas y bucles geométricos
-en formatos como Facebook Reels / In-Stream.
+**Generador procedural de videos verticales cortos** (1080×1920, 60 fps, duración configurable: **28 s** corto para
+crecimiento o **63 s** largo para monetización) basado en shaders GLSL, voz neuronal local humana en GPU y codificación
+por hardware NVENC. Pensado para canales de retos verbales, visuales y de lógica en Facebook Reels / In-Stream.
 
 Cada ejecución parte de una **semilla** (`seed`) que decide paleta, figuras, estructura temporal, tipo de reto,
 guion narrado y audio, de modo que cada video es estructuralmente distinto y a la vez **reproducible**.
@@ -23,6 +23,7 @@ guion narrado y audio, de modo que cada video es estructuralmente distinto y a l
 - [Variedad y anti-saturación](#variedad-y-anti-saturación)
 - [Requisitos](#requisitos)
 - [Instalación](#instalación)
+- [Espacio en disco y caché](#espacio-en-disco-y-caché)
 - [Uso](#uso)
 - [Salida generada](#salida-generada)
 - [Qué cambia con la semilla](#qué-cambia-con-la-semilla)
@@ -31,20 +32,24 @@ guion narrado y audio, de modo que cada video es estructuralmente distinto y a l
 - [Desarrollo y pruebas](#desarrollo-y-pruebas)
 - [Estructura del proyecto](#estructura-del-proyecto)
 - [Aviso legal](#aviso-legal)
-- [Licencia](#licencia)
+- [Autor y licencia](#autor-y-licencia)
 
 ## Características
 
 - **Render 100 % en GPU** (OpenGL headless con [moderngl](https://github.com/moderngl/moderngl)): los frames se calculan
   en un fragment shader y se envían por pipe a FFmpeg, sin escribir imágenes en disco.
 - **Codificación NVENC** (`h264_nvenc` / `hevc_nvenc`) con *fallback* automático a `libx264`.
-- **Voz neuronal gratuita** con [edge-tts](https://github.com/rany2/edge-tts), con tiempos por palabra para sincronizar
-  subtítulos grandes, centrados y con la palabra activa resaltada.
-- **Audio procedural** (drone + efectos) generado con NumPy: sin música con derechos de autor.
-- **17 tipos de reto + video mixto + bucle perfecto**, con elección inteligente que evita repetir retos, menú
-  interactivo o CLI para automatizar.
-- **Pensado para retención y alcance**: el primer fotograma ya lleva el reto y un gancho en pantalla, el texto respeta
-  la zona segura de Reels y cada video exporta una **portada** (`*_portada.jpg`) para usarla como miniatura.
+- **Voz humana 100 % local en GPU** con `Qwen3-TTS-12Hz-1.7B-CustomVoice` + alineación por palabra `faster-whisper`
+  en entorno aislado `.venv_tts` (voces `Aiden`, `Vivian`, `Serena`, `Ryan`, `Dylan`, `Eric`), con fallback automático a `edge-tts`.
+- **Audio procedural dinámico**: música rítmica tipo concurso generada con NumPy (con *ducking* automático bajo la voz,
+  soporte opcional de pistas en `assets/music/` y efectos diferenciados), sin música con derechos de autor.
+- **13 retos curados + video mixto**, optimizados por retención (incluye *Completa la palabra*, *Cuál sobra*, *Trivia
+  rápida*, *Mito o verdad*, *Palabra distinta*, *Vasos*, *Acertijo*, *Cálculo*, *Secuencia*, *Simón*, *Efecto Stroop*,
+  *Sincronización* e *Ilusión óptica*).
+- **Duración flexible**: preset **`corto` (28 s)** por defecto para maximizar retención y alcance orgánico, preset
+  **`largo` (63 s)** para superar el umbral de monetización, o cualquier duración personalizada entre **18 y 65 s**.
+- **Pensado para retención y alcance**: el primer fotograma ya lleva el reto y un gancho en pantalla, sin flechas ni
+  cebos de interacción, subtítulos centrados en la zona segura de Reels (`y < 1248`) y **portada** (`*_portada.jpg`).
 - **Autopiloto** (`autopiloto.py`): se queda en marcha y publica solo en tu página (imagen por la mañana, Reel por la tarde)
   con la Graph API de Meta, retraso aleatorio, registro de errores y sin duplicados (ver [docs/AUTOPILOTO.md](docs/AUTOPILOTO.md)).
 - **Imágenes estáticas para el feed** (`generador_imagenes.py`): 4 retos virales de 1080×1350 dibujados con Pillow
@@ -54,35 +59,29 @@ guion narrado y audio, de modo que cada video es estructuralmente distinto y a l
   [Textos únicos](#textos-únicos-text-spinning)); el texto de publicación nunca se repite.
 - **Metadata lista para publicar**: cada video genera un `.txt` con título, descripción (una pregunta sobre el reto, sin
   pedir comentar, compartir ni etiquetar), nota sugerida para fijar, hashtags y las respuestas del reto.
-- Duración fija de **63 s** (rango válido 61,5–65 s) para cumplir el mínimo de monetización In-Stream.
 
 ## Retos disponibles
 
-Un video de **tipo único** repite el mismo reto (4-7 veces, con dificultad creciente). El **video mixto** combina de 5 a
-7 retos *distintos*. Todos empiezan con el reto en el segundo 0, revelan la respuesta al final de cada prueba y cierran
-con la pregunta «¿cuántos acertaste?» y una invitación a seguir la cuenta (sin pedir comentar ni compartir).
+Un video en modo **corto (28 s)** encadena 2-3 pruebas rápidas; en modo **largo (63 s)** encadena 5-6 pruebas con
+dificultad creciente. Todos empiezan con el reto visible desde el segundo 0, revelan la respuesta con explicación clara
+y cierran invitando a seguir la página sin cebos de interacción.
 
-| Categoría | Reto | Mecánica | Pregunta de la descripción |
+| Categoría | Reto | Clave | Mecánica |
 |---|---|---|---|
-| Visual | **Anomalía** | Rejilla de figuras donde una difiere (color, tamaño, brillo, punto o giro) | ¿En qué segundo lo notaste? |
-| Visual | **Ilusión óptica** | 10 ilusiones: Ouchi, café wall, Ebbinghaus, rejilla centelleante, espiral, muaré, Hermann, Müller-Lyer, Kanizsa y Zöllner; se «desenmascaran» | ¿Cuántas te engañaron? |
-| Visual | **Test de visión** | Voronoi fluctuante con un número o figura oculto por una ligera variación de tono | ¿Qué número/figura viste? |
-| Visual | **Ojo mágico** | Autoestereograma real con una figura o un número de dos cifras en 3D distinto por prueba | ¿Qué figura viste? |
-| Visual | **Contraste** | 4 variantes: ¿cambia el color? · ¿se aclara u oscurece? · ¿cuál es más oscuro? · ¿cuál es más claro? (la respuesta cambia según la prueba) | Tu respuesta antes de la revelación |
-| Reflejos | **Sincronización** | La figura gira a velocidad extrema y encaja en una silueta en **un solo frame** | ¿En qué número del contador pausaste? |
-| Atención | **Seguimiento** | Una partícula roja 2 s, se iguala, el enjambre se mezcla y se detiene | ¿Dónde quedó el punto rojo? |
-| Atención | **Conteo** | «¿Cuántos triángulos azules hay?» entre figuras en movimiento; la revelación numera las correctas | Tu número |
-| Atención | **Vasos** | El juego de los vasos: una bola bajo un vaso, los vasos se intercambian cada vez más rápido y se revela dónde quedó | 1, 2 o 3 (el hueco) |
-| Atención | **Qué cambió** | Dos imágenes parpadean y una figura cambia (color, tamaño, giro, desaparece…) | Fila y columna del cambio |
-| Visual | **Número distinto** | Rejilla de dígitos casi iguales (8/0, 6/5, 9/3…) con uno distinto; los pares se parecen más en cada prueba | ¿En qué segundo lo viste? |
-| Memoria | **Simón** | Cuatro pads numerados se iluminan en secuencia (3-6 pasos); se pregunta por un paso y la revelación repite la secuencia | El número del pad |
-| Memoria | **Memoria** | Memoriza 3 s, pantalla en blanco y la figura cambió | Qué figura cambió |
-| Mente | **Efecto Stroop** | Palabras de color con tinta distinta: di el color de la tinta | ¿Cuántas fallaste? |
-| Mente | **Cálculo** | Operaciones generadas con «trampa» de orden (el resultado obvio es incorrecto) | Tu resultado |
-| Mente | **Secuencia** | «¿Qué número sigue?» (17 familias: aritméticas, geométricas, cuadrados, cubos, Fibonacci, alternadas, primos…; miles de series distintas) | El número que sigue |
-| Mente | **Acertijo** | Más de 120 acertijos y preguntas trampa de `content/acertijos.json` (editable) más acertijos con números generados (edades, bate y pelota, campanadas…) que nunca se repiten | Tu respuesta |
-| Especial | **Bucle infinito** | Perfect loop geométrico (el último frame empalma con el primero, audio incluido) | ¿Cuántas veces lo repetiste? |
-| Especial | **Mixto** | 5-7 retos distintos en un solo video | Puntaje de 0 a N |
+| Palabras | **Completa la palabra** | `wordfill` | 4 variantes: letras faltantes, refrán incompleto, anagrama o palabra escondida (`content/palabras.json`) |
+| Palabras | **Cuál sobra** | `intruder` | 4 opciones donde 3 comparten regla y 1 no encaja (`content/intruso.json`) |
+| Palabras | **Palabra distinta** | `wordodd` | Rejilla de palabras casi iguales con una distinta (ej. CASA/COSA, PATO/PATA) |
+| Cultura | **Trivia rápida** | `trivia` | Pregunta A/B/C de cultura general y ciencia con dato curioso (`content/trivia.json`) |
+| Cultura | **Mito o verdad** | `myth` | Afirmación sorprendente para decidir Verdadero o Falso con explicación real (`content/mitos.json`) |
+| Mente | **Acertijo** | `riddle` | 126 acertijos adultos de pensamiento lateral y trampa (`content/acertijos.json`) + acertijos numéricos |
+| Mente | **Cálculo** | `math` | Operaciones con trampa de jerarquía de operaciones + revelación paso a paso |
+| Mente | **Secuencia** | `sequence` | «¿Qué número sigue?» entre 17 familias matemáticas |
+| Mente | **Efecto Stroop** | `stroop` | Palabras de color pintadas en tinta distinta |
+| Atención | **Vasos** | `cups` | Bola bajo uno de tres vasos que se intercambian a velocidad creciente |
+| Memoria | **Simón** | `simon` | Secuencia luminosa con notas musicales en 4 pads numerados |
+| Reflejos | **Sincronización** | `sync` | Figura girando a alta velocidad que encaja en su silueta |
+| Visual | **Ilusión óptica** | `illusion` | 8 ilusiones nítidas pensadas para pantalla móvil que se desenmascaran |
+| Especial | **Mixto** | `mix` | Combina retos de distintas categorías en un solo video |
 
 ## Variedad y anti-saturación
 
@@ -109,8 +108,8 @@ El sistema está pensado para publicar varias veces al día sin repetir fórmula
 | Python | 3.10 o superior (probado con 3.14) |
 | FFmpeg y FFprobe | Versión reciente en el `PATH`. Para NVENC, una compilación con soporte `nvenc` (p. ej. *full build*) |
 | GPU | Cualquier GPU con OpenGL 3.3. Recomendada NVIDIA RTX para NVENC; sin ella se usa `libx264` |
-| Red | Solo para sintetizar voz con edge-tts (las voces se guardan en caché local) |
-| Disco | ~80 MB por video generado |
+| Red | Voz `edge`: en cada video. Voz local: solo la primera vez, para descargar los modelos. El autopiloto la usa para publicar |
+| Disco | Depende de si instalas la voz local (ver [Espacio en disco y caché](#espacio-en-disco-y-caché)) |
 
 ## Instalación
 
@@ -148,6 +147,34 @@ Verifica FFmpeg y NVENC:
 ffmpeg -hide_banner -encoders | Select-String nvenc
 ```
 
+### Voz local en GPU (opcional)
+
+Requiere una GPU NVIDIA con CUDA y Python 3.12. Se instala en un entorno aparte, `.venv_tts`; sin él, los videos usan
+`edge-tts` automáticamente.
+
+```powershell
+py -3.12 -m venv .venv_tts
+.\.venv_tts\Scripts\python.exe -m pip install torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+.\.venv_tts\Scripts\python.exe -m pip install -r requirements-tts.txt
+```
+
+La primera vez se descargan los modelos `Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice` (unos 4,3 GB) y
+`Systran/faster-whisper-base` (unos 140 MB) en la caché de Hugging Face del usuario.
+
+## Espacio en disco y caché
+
+El proyecto **no acumula caché**: la voz y el audio intermedio de cada video se crean dentro de su carpeta de salida y se
+borran al terminar, también si el render falla (en ese caso quedan solo el log de FFmpeg y los subtítulos). Usa
+`--keep-work` si quieres conservarlos.
+
+| Elemento | Tamaño aproximado | ¿Se puede borrar? |
+|---|---|---|
+| Código y textos | pocos MB | No |
+| `.venv` | 100 MB | Sí; se vuelve a crear al instalar |
+| `.venv_tts` (voz local) | 5 GB | Sí; los videos pasan a usar `edge-tts` |
+| Modelos en la caché de Hugging Face (fuera del proyecto) | 4,5 GB | Sí; se vuelven a descargar |
+| `output/`, `output_imagenes/` | según lo generado | Son tu contenido; conserva `historial.json` para no repetir retos |
+
 ## Uso
 
 ### Menú interactivo
@@ -157,32 +184,36 @@ python main.py
 ```
 
 ```text
-  [1] Aleatorio inteligente   (RECOMENDADO) elige el reto menos usado recientemente y evita repetir
-  [2] Video mixto             5-7 mini-retos distintos en 1 video
-  [3] Elegir un reto concreto (17 retos + bucle)
-  [4] Estadisticas y ultimos videos
+  [1] Aleatorio inteligente   (RECOMENDADO) prioriza retos de mayor retencion y evita repetir
+  [2] Video mixto             2-3 retos (corto) o 5-6 (largo)
+  [3] Elegir un reto concreto (13 retos curados)
+  [4] Cambiar duracion        Corto 28s / Largo 63s / Personalizado
+  [5] Cambiar voz             Local humana GPU (Aiden / Vivian / Serena) o Edge
+  [6] Estadisticas y ultimos videos
   [0] Salir
 ```
 
 Para publicar a diario basta con la opción **[1]** y la cantidad de videos que quieras: cada uno se elige según el
-historial. La opción **[3]** muestra los retos por categoría y pregunta la semilla (Enter = aleatoria).
+historial. Las opciones **[4]** y **[5]** cambian duración (`corto` 28 s, `largo` 63 s o segundos exactos) y voz.
 
 ### Línea de comandos (automatización)
 
 ```powershell
-python main.py --mode random --count 5            # 5 videos variados (elección inteligente)
-python main.py --mode mix --count 3               # 3 videos mixtos
-python main.py --mode math --seed 12345           # un reto concreto, reproducible
-python main.py --mode loop --duration 64 --voice es-MX-DaliaNeural --codec hevc_nvenc
+python main.py --mode random --tiempo corto --count 3   # 3 videos cortos de 28 s (crecimiento)
+python main.py --mode random --tiempo largo --count 1   # 1 video largo de 63 s (monetizacion)
+python main.py --mode wordfill --seed 42 --voice Vivian # Completa la palabra con voz femenina local
+python main.py --mode math --duration 35 --tts edge     # 35 s personalizados con fallback edge-tts
 ```
 
 | Opción | Descripción | Por defecto |
 |---|---|---|
-| `--mode` | `random`, `mix`, `loop` o un reto: `anomaly`, `illusion`, `ishihara`, `magiceye`, `contrast`, `sync`, `swarm`, `count`, `flicker`, `memory`, `stroop`, `math`, `sequence`, `riddle`. Omite el menú | — (menú) |
+| `--mode` | `random`, `mix` o un reto: `wordfill`, `intruder`, `trivia`, `myth`, `wordodd`, `riddle`, `math`, `sequence`, `stroop`, `cups`, `simon`, `sync`, `illusion`. Omite el menú | — (menú) |
+| `--tiempo` | Preset de duración: `corto` (28 s), `largo` (63 s) o segundos (`18`–`65`) | `corto` |
+| `--duration` | Duración exacta en segundos (18–65); sobrescribe `--tiempo` | — |
+| `--tts` | Motor de voz: `local` (Qwen3-TTS GPU en `.venv_tts`) o `edge` (`edge-tts`) | `local` |
+| `--voice` | Voz local (`Aiden`, `Vivian`, `Serena`, `Ryan`, `Dylan`, `Eric`) o voz de edge-tts (`es-MX-JorgeNeural`, etc.) | `Aiden` |
 | `--count` | Videos a generar con `--mode` (la semilla se incrementa si se fija `--seed`) | `1` |
 | `--seed` | Semilla entera. Misma semilla + mismo formato = mismo video | la más novedosa |
-| `--duration` | Duración en segundos (61,5–65) | `63` |
-| `--voice` | Voz de edge-tts (`edge-tts --list-voices`) | `es-MX-JorgeNeural` |
 | `--codec` | `auto`, `h264_nvenc`, `hevc_nvenc`, `libx264` | `auto` |
 | `--out` | Carpeta de salida | `output` |
 | `--keep-work` | Conserva audio, subtítulos y log de FFmpeg | no |
@@ -195,22 +226,21 @@ Cada video se guarda en su propia carpeta, dentro de la carpeta de la fecha:
 ```text
 output/
 └── 2026-11-15/
-    └── anomalia_estrella_3380163066/
-        ├── anomalia_estrella_3380163066.mp4
-        ├── anomalia_estrella_3380163066_portada.jpg
-        ├── anomalia_estrella_3380163066_publicar.txt
-        └── anomalia_estrella_3380163066.txt
+    └── <formato>_<detalle>_<semilla>/
+        ├── <nombre>.mp4
+        ├── <nombre>_portada.jpg
+        ├── <nombre>_publicar.txt
+        └── <nombre>.txt
 ```
 
-El nombre sigue el patrón `<formato>_<detalle>_<semilla>` (por ejemplo `ilusion_espiral_998877`, `ishihara_74_8`,
-`calculo_operaciones_5`, `mixto_calculo-cambio-stroop_38`). El `.txt` contiene el borrador de publicación:
+El nombre sigue el patrón `<formato>_<detalle>_<semilla>`. El `.txt` contiene el borrador de publicación.
 
 `<nombre>_publicar.txt` contiene **solo** lo que se pega en la publicación (título, descripción y hashtags, sin
 etiquetas), y al terminar cada video ese texto queda **copiado en el portapapeles** (Windows; desactívalo con
 `--no-copy`): basta con pegarlo con Ctrl+V. El `.txt` completo empieza con ese mismo bloque y añade lo demás:
 
 ```text
-TIPO DE VIDEO:       Reto de Anomalía
+TIPO DE VIDEO:       tipo de reto
 VARIABLES:           semilla, paleta, figura, respuestas de cada prueba (control interno)
 TÍTULO SUGERIDO:     ...
 DESCRIPCIÓN (COPY):  ... (una pregunta sobre el reto del modo + una línea final neutra)
@@ -242,8 +272,8 @@ textos distintos. Una plantilla admite grupos `{opción A|opción B}` (anidables
 
 | Pieza | Dónde aparece | Variantes |
 |---|---|---|
-| **Gancho de apertura** (2,5–4,4 s) | Se narra desde 0,15 s y se muestra en una ficha grande mientras el primer reto está quieto y visible. Genérico + por categoría del reto | 600+ |
-| **Llamada a seguir** (últimos 4–5 s) | Se narra y se quema en pantalla; todas piden seguir la cuenta | 290+ (65+ en el bucle) |
+| **Gancho de apertura** (1,6–3,4 s) | Se narra desde 0,15 s y se muestra en una ficha grande mientras el primer reto está quieto y visible. Genérico + por categoría del reto | 600+ |
+| **Llamada a seguir** (últimos 2–4 s) | Se narra y se quema en pantalla; todas piden seguir la cuenta | 290+ (65+ en el bucle) |
 | **Debate** (acertijos y cálculo) | En la revelación: «Muchos dicen X, pero es Y. ¿Tú qué opinas?» y una ficha con la respuesta común | decenas por reto |
 | **Título, descripción, línea final, nota para fijar, hashtags** | `<nombre>.txt` y `<nombre>_publicar.txt` | miles de combinaciones |
 
@@ -327,7 +357,7 @@ python autopiloto.py                       # modo autopiloto (o iniciar_autopilo
 Los errores del render o de la API se anotan en `autopiloto.log` y el programa sigue vivo; lo publicado cada día queda en
 `estado_autopiloto.json` (con escritura atómica: si cierras el programa o reinicias Windows recuerda cuántas fotos y vídeos
 salieron hoy, con su archivo e id, y al volver programa solo las franjas pendientes dentro del límite diario). Los Reels siguen la guía oficial (inicio,
-subida con reanudación y finalización) y se marcan como contenido con IA. Guía de credenciales, ajustes y errores frecuentes
+subida con reanudación y finalización); la etiqueta de IA solo se envía con `IA_ETIQUETA=1`. Guía de credenciales, ajustes y errores frecuentes
 en [docs/AUTOPILOTO.md](docs/AUTOPILOTO.md).
 
 > El retraso aleatorio solo evita publicar siempre en el mismo segundo: no protege frente a las normas de Meta sobre contenido
@@ -341,12 +371,13 @@ en [docs/AUTOPILOTO.md](docs/AUTOPILOTO.md).
 | Figura | círculo, triángulo, rombo, hexágono, estrella, pentágono, cuadrado |
 | Layout | 4 tamaños de rejilla, normal u hexagonal, 4 estilos de movimiento y de fondo, giro |
 | Velocidad | 0,5×–1,9× en fondo, figuras y gancho |
-| Estructura | 4-7 actos de duración variable que rellenan los 63 s; cierre de 3,5/4 s; en el video mixto, qué retos y en qué orden |
+| Estructura | 2-3 retos en 28 s o 5-6 en 63 s, de duración variable; en el video mixto, qué retos y en qué orden |
 | Guion | frases y género gramatical adaptados a la figura y al reto |
 
 ## Rendimiento y GPU
 
-Un video de 63 s (3780 frames) tarda entre 45 y 90 s en un portátil con Intel UHD + RTX 4060.
+El render de un video de 63 s (3780 frames) tarda entre 45 y 90 s en un portátil con Intel UHD + RTX 4060; la voz local
+añade tiempo aparte.
 
 En portátiles con gráfica dual, Windows puede asignar la GPU integrada a Python (el programa avisa al arrancar).
 Funciona igual, pero se acelera asignando la RTX: *Configuración → Sistema → Pantalla → Gráficos → Examinar →*
@@ -359,10 +390,10 @@ Funciona igual, pero se acelera asignando la RTX: *Configuración → Sistema �
 | `ffmpeg` / `ffprobe` no se reconoce | No está en el `PATH`. Instálalo (`winget install Gyan.FFmpeg`) y reinicia la terminal |
 | Avisa «OpenGL no usa la RTX» | Ver [Rendimiento y GPU](#rendimiento-y-gpu). Es solo un aviso de velocidad |
 | `h264_nvenc` falla o no existe | Sin GPU NVIDIA o FFmpeg sin NVENC: usa `--codec libx264` (modo `auto` lo hace solo) |
-| Error de red al generar la voz | edge-tts necesita Internet la primera vez; las frases se cachean en `.cache/tts` |
+| Error de red al generar la voz | edge-tts necesita Internet; la voz local solo la primera vez, para descargar los modelos |
+| «.venv_tts no encontrado» | No está instalada la [voz local](#voz-local-en-gpu-opcional); se usa `edge-tts` |
 | `moderngl` no crea el contexto | Controlador de vídeo desactualizado o sin OpenGL 3.3. Actualiza el controlador |
 | Los subtítulos salen con otra fuente | Falta *Arial Black*; instálala o cambia la fuente en `paradoja/subtitles.py` |
-| El ojo mágico no se ve en la plataforma | La recompresión de la red social degrada el patrón de puntos; prueba con un video piloto |
 
 ## Desarrollo y pruebas
 
@@ -398,7 +429,8 @@ paradoja/
   renderer.py            OpenGL headless (moderngl) → frames RGB24
   shaders/scene.frag     Todos los modos en GLSL
   script_es.py, tts.py   Guion del video + síntesis de voz con tiempos por palabra
-  audio.py               Drone y efectos procedurales
+  tts_local_worker.py    Voz local Qwen3-TTS (se ejecuta dentro de .venv_tts)
+  audio.py               Música y efectos procedurales
   subtitles.py           Subtítulos ASS y HUD
   encoder.py             FFmpeg: pipe crudo + mezcla + subtítulos → NVENC
   metadata.py            Nombres de archivo y borrador de publicación (.txt)
@@ -406,7 +438,9 @@ paradoja/
   autopilot/             Autopiloto: graph.py (Reels y fotos), core.py (horarios, estado, errores), media.py, envfile.py
   feed/                  Imágenes del feed: puzzles.py (retos), render.py + canvas.py (Pillow),
                          copy_feed.py (texto), fonts.py, history.py, studio.py
-content/acertijos.json   Acertijos editables
+content/                 Retos editables: acertijos, intruso, mitos, palabras y trivia (.json)
+comparar_reels.py        Compara las vistas de los Reels (solo lectura)
+requirements*.txt        Dependencias: programa, voz local y desarrollo
 tests/                   Pruebas automatizadas
 docs/ARQUITECTURA.md     Diseño interno y cómo añadir un modo
 ```
@@ -414,11 +448,13 @@ docs/ARQUITECTURA.md     Diseño interno y cómo añadir un modo
 ## Aviso legal
 
 - El software se entrega «tal cual», sin garantías (ver [LICENSE](LICENSE)).
-- La voz se sintetiza con el servicio en línea de Microsoft Edge a través de la biblioteca de terceros `edge-tts`,
-  que no es un producto oficial: revisa sus condiciones de uso antes de uso comercial.
+- La voz local usa modelos de terceros (Qwen3-TTS, faster-whisper) y el respaldo usa el servicio en línea de Microsoft
+  Edge a través de `edge-tts`, que no es un producto oficial: revisa sus licencias y condiciones antes de uso comercial.
 - Eres responsable de que el contenido publicado cumpla las políticas de la plataforma de destino.
 - Este proyecto no está afiliado a Meta, Microsoft, NVIDIA ni FFmpeg.
 
-## Licencia
+## Autor y licencia
 
-Distribuido bajo la licencia [MIT](LICENSE). Creado por [yemsy26](https://github.com/yemsy26).
+Proyecto creado y mantenido por [yemsy26](https://github.com/yemsy26), su único autor.
+
+© 2026 yemsy26. Distribuido bajo la licencia [MIT](LICENSE).

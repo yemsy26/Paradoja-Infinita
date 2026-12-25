@@ -1,0 +1,7 @@
+# Voz local en GPU. Instalar en .venv_tts (Python 3.12), despues de torch con CUDA (ver README).
+qwen-tts==0.1.1
+faster-whisper==1.2.1
+soundfile==0.14.0
+numpy>=2.0
+huggingface_hub==0.36.2
+transformers==4.57.3
